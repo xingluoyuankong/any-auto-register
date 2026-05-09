@@ -165,6 +165,11 @@ class GenericHttpMailbox(BaseMailbox):
     def _get_session(self) -> requests.Session:
         if self._session is None:
             s = requests.Session()
+            # ★ 增加连接池大小，支持高并发
+            from requests.adapters import HTTPAdapter
+            adapter = HTTPAdapter(pool_connections=100, pool_maxsize=100)
+            s.mount("http://", adapter)
+            s.mount("https://", adapter)
             s.proxies = self._proxy or {}
             mark_session_insecure(s)
             ua = self._settings.get("user_agent") or (

@@ -1,0 +1,12 @@
+{
+  "success": false,
+  "email": "wobqziiw@guerrillamailblock.com",
+  "password": null,
+  "token": null,
+  "error": "OTP发送失败",
+  "steps": {
+    "email_created": true,
+    "browser_started": true,
+    "signup_accessed": true
+  }
+}

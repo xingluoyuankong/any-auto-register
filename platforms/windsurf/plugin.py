@@ -114,7 +114,7 @@ class WindsurfPlatform(BasePlatform):
                 code_pattern=r"\b(\d{6})\b",
                 wait_message="等待 Windsurf 邮箱验证码...",
                 success_label="验证码",
-                timeout=resolve_timeout(self.config.extra or {}, ("otp_timeout",), 120),
+                timeout=resolve_timeout(self.config.extra or {}, ("windsurf_otp_timeout", "otp_timeout"), 300),
             ),
         )
 
@@ -145,7 +145,7 @@ class WindsurfPlatform(BasePlatform):
                 code_pattern=r"\b(\d{6})\b",
                 wait_message="等待 Windsurf 邮箱验证码...",
                 success_label="验证码",
-                timeout=resolve_timeout(self.config.extra or {}, ("otp_timeout",), 120),
+                timeout=resolve_timeout(self.config.extra or {}, ("windsurf_otp_timeout", "otp_timeout"), 300),
             ),
         )
 
@@ -196,7 +196,12 @@ class WindsurfPlatform(BasePlatform):
 
         self.log(f"正在切换到: {account.email}")
         proxy = self.config.proxy if self.config else None
-        ok, msg = switch_windsurf_account(session_token=session_token, proxy=proxy)
+        ok, msg = switch_windsurf_account(
+            session_token=session_token,
+            proxy=proxy,
+            account_id=context["account_id"],
+            org_id=context["org_id"],
+        )
 
         if not ok:
             return {"ok": False, "error": msg}
@@ -311,14 +316,28 @@ class WindsurfPlatform(BasePlatform):
         except Exception as exc:
             self.log(f"Windsurf trial eligibility check failed, continuing with link generation: {exc}")
 
+        def _subscribe_with_optional_auth(session_token: str, **kwargs):
+            try:
+                return client.subscribe_to_plan(session_token, **kwargs)
+            except TypeError as exc:
+                if "auth1_token" not in str(exc) or "unexpected keyword argument" not in str(exc):
+                    raise
+                retry_kwargs = dict(kwargs)
+                retry_kwargs.pop("auth1_token", None)
+                return client.subscribe_to_plan(session_token, **retry_kwargs)
+
         refreshed_auth: dict[str, str] = {}
+        subscribe_kwargs = {
+            "account_id": context["account_id"],
+            "org_id": context["org_id"],
+            "turnstile_token": turnstile_token,
+        }
+        if context.get("auth_token"):
+            subscribe_kwargs["auth1_token"] = context.get("auth_token", "")
         try:
-            checkout = client.subscribe_to_plan(
+            checkout = _subscribe_with_optional_auth(
                 context["session_token"],
-                account_id=context["account_id"],
-                org_id=context["org_id"],
-                auth1_token=context.get("auth_token", ""),
-                turnstile_token=turnstile_token,
+                **subscribe_kwargs,
             )
         except RuntimeError as exc:
             if "HTTP 401" not in str(exc):
@@ -342,12 +361,17 @@ class WindsurfPlatform(BasePlatform):
                     self.log(f"Password login also failed: {login_exc}")
             if not refreshed_auth.get("session_token"):
                 raise RuntimeError(f"Windsurf session refresh failed, original error: {exc}") from exc
-            checkout = client.subscribe_to_plan(
+            retry_subscribe_kwargs = {
+                "account_id": refreshed_auth.get("account_id", "") or context["account_id"],
+                "org_id": refreshed_auth.get("org_id", "") or context["org_id"],
+                "turnstile_token": turnstile_token,
+            }
+            retry_auth1_token = refreshed_auth.get("auth_token", "") or context.get("auth_token", "")
+            if retry_auth1_token:
+                retry_subscribe_kwargs["auth1_token"] = retry_auth1_token
+            checkout = _subscribe_with_optional_auth(
                 refreshed_auth["session_token"],
-                account_id=refreshed_auth.get("account_id", "") or context["account_id"],
-                org_id=refreshed_auth.get("org_id", "") or context["org_id"],
-                auth1_token=refreshed_auth.get("auth_token", "") or context.get("auth_token", ""),
-                turnstile_token=turnstile_token,
+                **retry_subscribe_kwargs,
             )
         checkout_url = str(checkout.get("checkout_url") or "").strip()
         payment_channel = "checkout"

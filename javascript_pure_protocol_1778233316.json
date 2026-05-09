@@ -1,0 +1,14 @@
+{
+  "success": false,
+  "email": "afqc68d3@gmail.com",
+  "password": null,
+  "token": null,
+  "error": "验证码获取失败",
+  "steps": {
+    "flaresolverr_connected": true,
+    "flaresolverr_session_created": true,
+    "signup_page_accessed": true,
+    "email_created": true,
+    "otp_sent": true
+  }
+}

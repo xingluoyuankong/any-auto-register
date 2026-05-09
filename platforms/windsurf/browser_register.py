@@ -22,6 +22,8 @@ from platforms.windsurf.core import (
     WINDSURF_TURNSTILE_SITEKEY,
     _field_string,
     _field_varint,
+    _format_proto_response_summary,
+    _normalize_proto_error,
     build_account_overview,
     parse_current_user_response,
     parse_plan_status_response,
@@ -449,10 +451,27 @@ def _headers(*, content_type: str, referer: str, account_id: str = "", org_id: s
     if content_type == "application/proto":
         headers["connect-protocol-version"] = "1"
     if account_id:
-        headers["x-devin-account-id"] = account_id
+        headers["X-Devin-Account-Id"] = account_id
     if org_id:
-        headers["x-devin-primary-org-id"] = org_id
+        headers["X-Devin-Primary-Org-Id"] = org_id
     return headers
+
+
+def _mask_token(value: str) -> str:
+    token = str(value or "").strip()
+    if not token:
+        return "<empty>"
+    if len(token) <= 12:
+        return token
+    return f"{token[:6]}...{token[-4:]}(len={len(token)})"
+
+
+def _diag_auth_snapshot(*, method: str, account_id: str = "", org_id: str = "", session_token: str = "", auth1_token: str = "") -> str:
+    return (
+        f"method={method} pid={os.getpid()} file={__file__} "
+        f"account_id={_mask_token(account_id)} org_id={_mask_token(org_id)} "
+        f"session={_mask_token(session_token)} auth1={_mask_token(auth1_token)}"
+    )
 
 
 class WindsurfBrowserApi:
@@ -480,21 +499,58 @@ class WindsurfBrowserApi:
         *,
         account_id: str = "",
         org_id: str = "",
+        session_token: str = "",
+        auth1_token: str = "",
         referer: str = "/profile",
     ) -> bytes:
-        response = self.page.request.post(
-            f"{WINDSURF_BASE}{SEAT_SERVICE}/{method}",
-            headers=_headers(
-                content_type="application/proto",
-                referer=referer,
+        headers = _headers(
+            content_type="application/proto",
+            referer=referer,
+            account_id=account_id,
+            org_id=org_id,
+        )
+        if session_token:
+            headers["X-Devin-Session-Token"] = session_token
+            headers["X-Auth-Token"] = session_token
+        if auth1_token:
+            headers["X-Devin-Auth1-Token"] = auth1_token
+        self.log(
+            "[WindsurfDiag][browser][request] "
+            + _diag_auth_snapshot(
+                method=method,
                 account_id=account_id,
                 org_id=org_id,
-            ),
+                session_token=session_token,
+                auth1_token=auth1_token,
+            )
+            + " headers="
+            + str({
+                "has_X-Devin-Account-Id": "X-Devin-Account-Id" in headers,
+                "has_X-Devin-Primary-Org-Id": "X-Devin-Primary-Org-Id" in headers,
+                "has_X-Devin-Session-Token": "X-Devin-Session-Token" in headers,
+                "has_X-Auth-Token": "X-Auth-Token" in headers,
+                "has_X-Devin-Auth1-Token": "X-Devin-Auth1-Token" in headers,
+                "referer": headers.get("referer", ""),
+            })
+        )
+        response = self.page.request.post(
+            f"{WINDSURF_BASE}{SEAT_SERVICE}/{method}",
+            headers=headers,
             data=body,
         )
+        response_body_bytes = response.body()
+        response_text = response.text()
+        response_body = (
+            _format_proto_response_summary(method, response_body_bytes)
+            if response.status < 400
+            else response_text[:200]
+        )
+        self.log(
+            f"[WindsurfDiag][browser][response] method={method} status={response.status} body={response_body}"
+        )
         if response.status >= 400:
-            raise RuntimeError(f"{method} 失败: HTTP {response.status} {response.text()[:200]}")
-        return response.body()
+            raise RuntimeError(f"{method} 失败: HTTP {response.status} {_normalize_proto_error(method, response_text)}")
+        return response_body_bytes
 
     def fetch_connections(self, email: str) -> dict:
         return self._json_post("/_devin-auth/connections", {"product": "windsurf", "email": email})
@@ -531,8 +587,25 @@ class WindsurfBrowserApi:
 
     def post_auth(self, auth_token: str) -> dict[str, str]:
         self.log("Step3: 兑换 Windsurf session")
-        content = self._proto_post("WindsurfPostAuth", _field_string(1, auth_token), referer="/account/register")
+        content = self._proto_post(
+            "WindsurfPostAuth",
+            _field_string(1, auth_token),
+            auth1_token=auth_token,
+            referer="/account/register",
+        )
         data = parse_post_auth_response(content)
+        if not data.get("auth_token"):
+            data["auth_token"] = auth_token
+        self.log(
+            "[WindsurfDiag][browser][post_auth] "
+            + _diag_auth_snapshot(
+                method="WindsurfPostAuth(parsed)",
+                account_id=data.get("account_id", ""),
+                org_id=data.get("org_id", ""),
+                session_token=data.get("session_token", ""),
+                auth1_token=data.get("auth_token", ""),
+            )
+        )
         if not data.get("session_token"):
             raise RuntimeError("Windsurf 未返回 session_token")
         return data
@@ -540,7 +613,13 @@ class WindsurfBrowserApi:
     def load_account_state(self, *, session_token: str, account_id: str, org_id: str, fallback_email: str) -> dict:
         auth_body = _field_string(1, session_token)
         current_user = parse_current_user_response(
-            self._proto_post("GetCurrentUser", auth_body, account_id=account_id, org_id=org_id)
+            self._proto_post(
+                "GetCurrentUser",
+                auth_body,
+                account_id=account_id,
+                org_id=org_id,
+                session_token=session_token,
+            )
         )
         plan_status = parse_plan_status_response(
             self._proto_post(
@@ -548,6 +627,7 @@ class WindsurfBrowserApi:
                 auth_body + _field_varint(2, 1),
                 account_id=account_id,
                 org_id=org_id,
+                session_token=session_token,
                 referer="/subscription/usage",
             )
         )
@@ -559,6 +639,7 @@ class WindsurfBrowserApi:
                     auth_body,
                     account_id=account_id,
                     org_id=org_id,
+                    session_token=session_token,
                     referer="/subscription/manage-plan",
                 )
             )

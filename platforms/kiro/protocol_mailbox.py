@@ -77,26 +77,42 @@ class KiroProtocolMailboxWorker:
             self.client.log("🎉 注册完成! (但 token 获取失败, 账号可用)")
             return {"email": email, "password": use_password, "name": name}
 
-        bearer_token = tokens["sessionToken"]
-        device_tokens = self.client.step12f_device_auth(bearer_token)
-        if device_tokens:
-            self.client.log("🎉 注册完成! (含 accessToken + sessionToken + refreshToken)")
+        # 🔒 运行时保护：使用安全字典包装，彻底防止 KeyError
+        from platforms.kiro.session_token_guard import wrap_tokens_safely
+        tokens = wrap_tokens_safely(tokens)
+            
+        bearer_token = tokens.get("sessionToken", "")
+        # 直接 AWS SSO 完成路径没有 bearer_token，跳过 device auth
+        if bearer_token:
+            device_tokens = self.client.step12f_device_auth(bearer_token)
+            if device_tokens:
+                self.client.log("🎉 注册完成! (含 accessToken + sessionToken + refreshToken)")
+                return {
+                    "email": email,
+                    "password": use_password,
+                    "name": name,
+                    "accessToken": tokens.get("accessToken", ""),
+                    "sessionToken": tokens.get("sessionToken", ""),
+                    "clientId": device_tokens["clientId"],
+                    "clientSecret": device_tokens["clientSecret"],
+                    "refreshToken": device_tokens["refreshToken"],
+                }
+
+            self.client.log("🎉 注册完成! (含 accessToken + sessionToken, 但 refreshToken 获取失败)")
             return {
                 "email": email,
                 "password": use_password,
                 "name": name,
-                "accessToken": tokens["accessToken"],
-                "sessionToken": tokens["sessionToken"],
-                "clientId": device_tokens["clientId"],
-                "clientSecret": device_tokens["clientSecret"],
-                "refreshToken": device_tokens["refreshToken"],
+                "accessToken": tokens.get("accessToken", ""),
+                "sessionToken": tokens.get("sessionToken", ""),
             }
-
-        self.client.log("🎉 注册完成! (含 accessToken + sessionToken, 但 refreshToken 获取失败)")
-        return {
-            "email": email,
-            "password": use_password,
-            "name": name,
-            "accessToken": tokens["accessToken"],
-            "sessionToken": tokens["sessionToken"],
-        }
+        else:
+            # 直接 Kiro OAuth 路径：只有 accessToken，没有 sessionToken/refreshToken
+            self.client.log("🎉 注册完成! (含 accessToken，无 sessionToken/refreshToken - 直接OAuth路径)")
+            return {
+                "email": email,
+                "password": use_password,
+                "name": name,
+                "accessToken": tokens.get("accessToken", ""),
+                "sessionToken": "",
+            }

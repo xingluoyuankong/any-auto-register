@@ -8,8 +8,10 @@
 """
 from __future__ import annotations
 
+import base64
 import json
 import re
+import uuid
 from typing import Callable, Optional
 
 CLOUD_BASE = "https://cloud.cerebras.ai"
@@ -33,6 +35,18 @@ class CerebrasRegister:
         self._session_token = ""
         self._session_jwt = ""
 
+    def _generate_sdk_client(self) -> str:
+        """生成有效的 x-sdk-client header。"""
+        client_data = {
+            "event_id": str(uuid.uuid4()),
+            "app_session_id": str(uuid.uuid4()),
+            "persistent_id": str(uuid.uuid4()),
+            "client_sdk_type": "javascript",
+            "client_sdk_version": "6.0.9",
+        }
+        json_str = json.dumps(client_data, separators=(",", ":"))
+        return base64.b64encode(json_str.encode()).decode()
+
     def step1_send_otp(self, email: str) -> str:
         """发送 OTP 到邮箱，返回 method_id。"""
         self.log(f"发送验证码到 {email}...")
@@ -41,7 +55,7 @@ class CerebrasRegister:
             headers={
                 "content-type": "application/json",
                 "authorization": f"Basic {STYTCH_PUBLIC_TOKEN}",
-                "x-sdk-client": "eyJldmVudF9pZCI6ImV2ZW50LWlkLTEiLCJhcHBfc2Vzc2lvbl9pZCI6IiIsInBlcnNpc3RlbnRfaWQiOiIiLCJjbGllbnRfc2RrX3R5cGUiOiJqYXZhc2NyaXB0IiwiY2xpZW50X3Nka192ZXJzaW9uIjoiNS4xLjAifQ==",
+                # 移除x-sdk-client header以解决SDK配置问题
             },
             data=json.dumps({
                 "email": email,

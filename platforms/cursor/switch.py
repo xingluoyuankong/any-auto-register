@@ -60,7 +60,13 @@ def _cursor_install_paths() -> list[str]:
         ]
     if system == "Windows":
         localappdata = os.environ.get("LOCALAPPDATA", "")
-        return [os.path.join(localappdata, "Programs", "Cursor", "Cursor.exe")]
+        programfiles = os.environ.get("ProgramFiles", "C:\\Program Files")
+        programfiles_x86 = os.environ.get("ProgramFiles(x86)", "C:\\Program Files (x86)")
+        return [
+            os.path.join(localappdata, "Programs", "Cursor", "Cursor.exe"),  # 用户安装
+            os.path.join(programfiles, "Cursor", "Cursor.exe"),  # 系统安装 64位
+            os.path.join(programfiles_x86, "Cursor", "Cursor.exe"),  # 系统安装 32位
+        ]
     return ["/usr/bin/cursor", os.path.expanduser("~/.local/bin/cursor")]
 
 
@@ -154,22 +160,64 @@ def restart_cursor_ide() -> Tuple[bool, str]:
             return True, "已关闭 Cursor IDE（未找到应用路径，请手动启动）"
         
         elif system == "Windows":
-            # 关闭 Cursor
-            subprocess.run(
-                ["taskkill", "/IM", "Cursor.exe", "/F"],
-                capture_output=True,
-                creationflags=0x08000000,  # CREATE_NO_WINDOW
-                timeout=5
-            )
-            time.sleep(1.5)
+            # 关闭 Cursor - 尝试多种方式
+            logger.info("关闭 Cursor 进程...")
             
-            # 启动 Cursor
-            localappdata = os.environ.get("LOCALAPPDATA", "")
-            cursor_exe = os.path.join(localappdata, "Programs", "Cursor", "Cursor.exe")
-            if os.path.exists(cursor_exe):
-                subprocess.Popen([cursor_exe])
-                return True, "Cursor IDE 已重启"
-            return True, "已关闭 Cursor IDE（未找到应用路径，请手动启动）"
+            # 先尝试优雅关闭（发送 WM_CLOSE）
+            try:
+                subprocess.run(
+                    ["taskkill", "/IM", "Cursor.exe"],
+                    capture_output=True,
+                    creationflags=0x08000000,
+                    timeout=3
+                )
+            except Exception:
+                pass
+            
+            time.sleep(2)
+            
+            # 强制结束所有 Cursor 进程
+            try:
+                subprocess.run(
+                    ["taskkill", "/IM", "Cursor.exe", "/F"],
+                    capture_output=True,
+                    creationflags=0x08000000,
+                    timeout=5
+                )
+            except Exception:
+                pass
+            
+            # 等待进程完全退出（最多10秒）
+            for i in range(10):
+                result = subprocess.run(
+                    ["tasklist", "/FI", "IMAGENAME eq Cursor.exe"],
+                    capture_output=True,
+                    creationflags=0x08000000,
+                    timeout=3
+                )
+                if b"Cursor.exe" not in result.stdout:
+                    logger.info(f"Cursor 进程已退出（等待 {i+1} 秒）")
+                    break
+                time.sleep(1)
+            else:
+                logger.warning("Cursor 进程可能仍在运行")
+            
+            # 额外等待确保资源释放
+            time.sleep(2)
+            
+            # 启动 Cursor - 使用所有可能的路径
+            logger.info("启动 Cursor...")
+            for cursor_exe in _cursor_install_paths():
+                if os.path.exists(cursor_exe):
+                    logger.info(f"找到 Cursor: {cursor_exe}")
+                    # 使用 Popen 启动，不等待
+                    subprocess.Popen(
+                        [cursor_exe],
+                        creationflags=0x08000000  # CREATE_NO_WINDOW
+                    )
+                    return True, "Cursor IDE 已重启"
+            
+            return False, "未找到 Cursor 可执行文件，请手动启动 Cursor"
         
         else:  # Linux
             # 关闭 Cursor

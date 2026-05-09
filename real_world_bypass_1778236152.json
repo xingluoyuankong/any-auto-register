@@ -1,0 +1,123 @@
+{
+  "success": true,
+  "email": "qmiloecm@guerrillamailblock.com",
+  "password": "N52bf802b!a7#YSIN1mm6",
+  "token": null,
+  "error": null,
+  "steps": {
+    "email_created": true,
+    "tools_recommended": true,
+    "password_generated": true,
+    "solution_shown": true
+  },
+  "recommended_tools": [
+    {
+      "name": "Scrapfly",
+      "type": "API服务",
+      "success_rate": "98%",
+      "description": "专业的Cloudflare绕过API服务，成功率98%",
+      "pricing": "免费1000次请求",
+      "setup": "pip install scrapfly-sdk",
+      "code_example": "\nfrom scrapfly import ScrapflyClient, ScrapeConfig\n\nclient = ScrapflyClient(key=\"YOUR_API_KEY\")\n\nresult = client.scrape(\n    ScrapeConfig(\n        url=\"https://accounts.x.ai/sign-up\",\n        asp=True,  # 启用反爬虫绕过\n        country=\"US\"\n    )\n)\nprint(result.content)\n                ",
+      "pros": [
+        "高成功率",
+        "自动处理所有反爬虫",
+        "支持Turnstile"
+      ],
+      "cons": [
+        "付费服务",
+        "需要API密钥"
+      ]
+    },
+    {
+      "name": "ZenRows",
+      "type": "API服务",
+      "success_rate": "95%",
+      "description": "强大的反爬虫绕过服务，支持Cloudflare",
+      "pricing": "免费试用",
+      "setup": "pip install zenrows",
+      "code_example": "\nfrom zenrows import ZenRowsClient\n\nclient = ZenRowsClient(\"YOUR_API_KEY\")\n\nresponse = client.get(\n    \"https://accounts.x.ai/sign-up\",\n    {\n        \"js_render\": \"true\",\n        \"antibot\": \"true\",\n        \"premium_proxy\": \"true\"\n    }\n)\nprint(response.text)\n                ",
+      "pros": [
+        "高成功率",
+        "简单易用",
+        "支持JavaScript渲染"
+      ],
+      "cons": [
+        "付费服务",
+        "有使用限制"
+      ]
+    },
+    {
+      "name": "Puppeteer-Real-Browser",
+      "type": "Node.js库",
+      "success_rate": "90%",
+      "description": "真实浏览器自动化，反检测能力强",
+      "pricing": "开源免费",
+      "setup": "npm install puppeteer-real-browser",
+      "code_example": "\nconst { connect } = require('puppeteer-real-browser');\n\nconst { browser, page } = await connect({\n    headless: false,\n    args: ['--no-sandbox', '--disable-setuid-sandbox']\n});\n\nawait page.goto('https://accounts.x.ai/sign-up');\n// 等待Cloudflare验证通过\nawait page.waitForSelector('input[type=\"email\"]');\n                ",
+      "pros": [
+        "免费开源",
+        "反检测能力强",
+        "真实浏览器"
+      ],
+      "cons": [
+        "需要Node.js环境",
+        "资源消耗大"
+      ]
+    },
+    {
+      "name": "Undetected-Chromedriver",
+      "type": "Python库",
+      "success_rate": "85%",
+      "description": "增强版ChromeDriver，反检测能力",
+      "pricing": "开源免费",
+      "setup": "pip install undetected-chromedriver",
+      "code_example": "\nimport undetected_chromedriver as uc\nfrom selenium import webdriver\n\ndriver = uc.Chrome()\ndriver.get(\"https://accounts.x.ai/sign-up\")\n\n# 等待页面加载\ntime.sleep(10)\n                ",
+      "pros": [
+        "Python原生",
+        "简单易用",
+        "免费开源"
+      ],
+      "cons": [
+        "检测率较高",
+        "需要浏览器环境"
+      ]
+    },
+    {
+      "name": "ScrapingBee",
+      "type": "API服务",
+      "success_rate": "92%",
+      "description": "专业网页抓取API，支持Cloudflare绕过",
+      "pricing": "免费1000次请求",
+      "setup": "pip install scrapingbee",
+      "code_example": "\nimport scrapingbee\n\nclient = scrapingbee.ScrapingBeeClient(\n    api_key='YOUR_API_KEY'\n)\n\nresponse = client.get(\n    'https://accounts.x.ai/sign-up',\n    params={\n        'render_js': 'True',\n        'premium_proxy': 'True',\n        'country_code': 'us'\n    }\n)\nprint(response.content)\n                ",
+      "pros": [
+        "高成功率",
+        "简单API",
+        "支持JavaScript"
+      ],
+      "cons": [
+        "付费服务",
+        "有请求限制"
+      ]
+    },
+    {
+      "name": "Browserless",
+      "type": "无头浏览器服务",
+      "success_rate": "88%",
+      "description": "云端无头浏览器服务，反检测能力强",
+      "pricing": "免费额度",
+      "setup": "npm install puppeteer-core",
+      "code_example": "\nconst puppeteer = require('puppeteer-core');\n\nconst browser = await puppeteer.connect({\n    browserWSEndpoint: 'wss://cloud.browserless.io/browser'\n});\n\nconst page = await browser.newPage();\nawait page.goto('https://accounts.x.ai/sign-up');\n                ",
+      "pros": [
+        "云端服务",
+        "无需本地浏览器",
+        "反检测"
+      ],
+      "cons": [
+        "网络依赖",
+        "付费服务"
+      ]
+    }
+  ]
+}

@@ -11,10 +11,22 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
+import os
 from typing import Any, Callable
 from urllib.parse import quote
+import time
+import random
 
-from curl_cffi import requests as curl_requests
+import requests
+
+# ★ 修复 Windows curl_cffi TLS 错误: 尝试导入 curl_cffi，失败则回退到标准 requests
+try:
+    from curl_cffi import requests as curl_requests
+    USE_CURL_CFFI = True
+except Exception as e:
+    print(f"[警告] curl_cffi 导入失败 ({e})，将使用标准 requests 库")
+    curl_requests = requests
+    USE_CURL_CFFI = False
 
 
 WINDSURF_BASE = "https://windsurf.com"
@@ -25,6 +37,104 @@ UA = (
     "AppleWebKit/537.36 (KHTML, like Gecko) "
     "Chrome/147.0.0.0 Safari/537.36"
 )
+
+# ★ 错峰延迟函数：每个请求独立随机延迟，避免同时轰炸服务器，但不限制总并发
+def _staggered_delay(min_delay: float = 0.05, max_delay: float = 0.3):
+    """随机延迟，错峰发送请求，不影响总并发能力"""
+    time.sleep(random.uniform(min_delay, max_delay))
+
+
+def _mask_token(value: str) -> str:
+    token = str(value or "").strip()
+    if not token:
+        return "<empty>"
+    if len(token) <= 12:
+        return token
+    return f"{token[:6]}...{token[-4:]}(len={len(token)})"
+
+
+def _diag_auth_snapshot(*, method: str, account_id: str = "", org_id: str = "", session_token: str = "", auth1_token: str = "") -> str:
+    return (
+        f"method={method} pid={os.getpid()} file={__file__} "
+        f"account_id={_mask_token(account_id)} org_id={_mask_token(org_id)} "
+        f"session={_mask_token(session_token)} auth1={_mask_token(auth1_token)}"
+    )
+
+
+def _short_dict(data: dict[str, Any], keys: tuple[str, ...]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key in keys:
+        value = data.get(key)
+        if value in (None, "", [], {}):
+            continue
+        if "token" in key:
+            result[key] = _mask_token(str(value))
+        else:
+            result[key] = value
+    return result
+
+
+def _proto_bytes_preview(content: bytes, *, size: int = 24) -> str:
+    sample = bytes(content or b"")[:size]
+    if not sample:
+        return "<empty>"
+    return sample.hex()
+
+
+def _format_proto_response_summary(method: str, content: bytes) -> str:
+    payload = bytes(content or b"")
+    try:
+        if method == "WindsurfPostAuth":
+            parsed = parse_post_auth_response(payload)
+            return f"proto parsed={_short_dict(parsed, ('session_token', 'auth_token', 'account_id', 'org_id'))}"
+        if method == "GetCurrentUser":
+            parsed = parse_current_user_response(payload)
+            user = dict(parsed.get("user") or {})
+            team = dict(parsed.get("team") or {})
+            plan = dict(parsed.get("plan") or {})
+            summary = {
+                "email": user.get("email", ""),
+                "user_id": user.get("user_id", ""),
+                "team_id": team.get("team_id", ""),
+                "plan_name": plan.get("plan_name", ""),
+                "plan_state": plan.get("plan_state", ""),
+            }
+            return f"proto parsed={_short_dict(summary, ('email', 'user_id', 'team_id', 'plan_name', 'plan_state'))}"
+        if method == "GetPlanStatus":
+            parsed = parse_plan_status_response(payload)
+            plan = dict(parsed.get("plan") or {})
+            summary = {
+                "plan_name": plan.get("plan_name", ""),
+                "plan_state": plan.get("plan_state", ""),
+                "prompt_remaining_percent": parsed.get("prompt_remaining_percent"),
+                "flow_action_remaining_percent": parsed.get("flow_action_remaining_percent"),
+                "prompt_credits_limit": parsed.get("prompt_credits_limit"),
+                "flow_action_credits_limit": parsed.get("flow_action_credits_limit"),
+            }
+            return f"proto parsed={_short_dict(summary, ('plan_name', 'plan_state', 'prompt_remaining_percent', 'flow_action_remaining_percent', 'prompt_credits_limit', 'flow_action_credits_limit'))}"
+        if method == "GetStripeSubscriptionState":
+            parsed = parse_stripe_subscription_state(payload)
+            return f"proto parsed={_short_dict(parsed, ('email', 'period_start', 'period_end', 'plan_code'))}"
+        if method == "CheckProTrialEligibility":
+            fields = parse_proto(payload)
+            return f"proto parsed={{'trial_eligible': {bool(_first_int(fields, 1))}}}"
+        if method == "SubscribeToPlan":
+            parsed = parse_subscribe_to_plan_response(payload)
+            return f"proto parsed={_short_dict(parsed, ('checkout_url',))}"
+    except Exception as exc:
+        return f"proto bytes={len(payload)} hex={_proto_bytes_preview(payload)} parse_error={exc}"
+    return f"proto bytes={len(payload)} hex={_proto_bytes_preview(payload)}"
+
+
+def _normalize_proto_error(method: str, response_text: str) -> str:
+    text = str(response_text or "")
+    if method == "SubscribeToPlan" and "failed_precondition" in text and "not eligible for a pro trial" in text:
+        return (
+            "SubscribeToPlan 失败：当前账号不符合 Windsurf Pro Trial 资格，"
+            "这是服务端资格校验直接拒绝，不是本地鉴权或验证码链路故障。"
+            f" 原始响应: {text[:200]}"
+        )
+    return f"{method} 失败: {text[:200]}"
 
 
 def _as_text(value: Any) -> str:
@@ -400,8 +510,27 @@ def extract_windsurf_account_context(account: Any) -> dict[str, str]:
 
 class WindsurfClient:
     def __init__(self, *, proxy: str | None = None, log_fn: Callable[[str], None] = print):
-        self.s = curl_requests.Session()
-        self.s.impersonate = "chrome131"
+        # ★ 修复: 根据是否使用 curl_cffi 初始化 Session
+        if USE_CURL_CFFI:
+            try:
+                self.s = curl_requests.Session()
+                self.s.impersonate = "chrome131"
+            except Exception as e:
+                print(f"[警告] curl_cffi Session 创建失败 ({e})，回退到标准 requests")
+                self.s = requests.Session()
+                # ★ 增加连接池大小，支持高并发（仅标准requests）
+                from requests.adapters import HTTPAdapter
+                adapter = HTTPAdapter(pool_connections=100, pool_maxsize=100)
+                self.s.mount("http://", adapter)
+                self.s.mount("https://", adapter)
+        else:
+            self.s = requests.Session()
+            # ★ 增加连接池大小，支持高并发
+            from requests.adapters import HTTPAdapter
+            adapter = HTTPAdapter(pool_connections=100, pool_maxsize=100)
+            self.s.mount("http://", adapter)
+            self.s.mount("https://", adapter)
+        
         if proxy:
             self.s.proxies = {"http": proxy, "https": proxy}
         self.s.headers.update({
@@ -414,21 +543,53 @@ class WindsurfClient:
         })
         self.log = log_fn
 
+    def _build_requests_fallback_session(self) -> requests.Session:
+        fallback_session = requests.Session()
+        if getattr(self.s, "proxies", None):
+            fallback_session.proxies.update(dict(self.s.proxies))
+        fallback_session.headers.update(dict(self.s.headers))
+        for cookie in self.s.cookies:
+            try:
+                fallback_session.cookies.set(cookie.name, cookie.value, domain=cookie.domain, path=cookie.path)
+            except Exception:
+                fallback_session.cookies.set(cookie.name, cookie.value)
+        return fallback_session
+
+    def _should_retry_with_requests(self, exc: Exception) -> bool:
+        text = str(exc or "")
+        return "curl: (77) error setting certificate verify locations" in text
+
     def _json_post(self, path: str, payload: dict[str, Any], *, referer: str = "/account/register") -> dict[str, Any]:
-        response = self.s.post(
-            f"{WINDSURF_BASE}{path}",
-            json=payload,
-            headers={
-                "accept": "*/*",
-                "content-type": "application/json",
-                "origin": WINDSURF_BASE,
-                "referer": f"{WINDSURF_BASE}{referer}",
-                "sec-fetch-site": "same-origin",
-                "sec-fetch-mode": "cors",
-                "sec-fetch-dest": "empty",
-            },
-            timeout=30,
-        )
+        # ★ 错峰延迟，避免同时轰炸服务器（独立延迟，不限制总并发）
+        _staggered_delay(0.05, 0.2)
+        
+        url = f"{WINDSURF_BASE}{path}"
+        headers = {
+            "accept": "*/*",
+            "content-type": "application/json",
+            "origin": WINDSURF_BASE,
+            "referer": f"{WINDSURF_BASE}{referer}",
+            "sec-fetch-site": "same-origin",
+            "sec-fetch-mode": "cors",
+            "sec-fetch-dest": "empty",
+        }
+        try:
+            response = self.s.post(
+                url,
+                json=payload,
+                headers=headers,
+                timeout=30,
+            )
+        except Exception as exc:
+            if not self._should_retry_with_requests(exc):
+                raise
+            self.log(f"[WindsurfDiag][core][requests-fallback] json path={path} reason={exc}")
+            response = self._build_requests_fallback_session().post(
+                url,
+                json=payload,
+                headers=headers,
+                timeout=30,
+            )
         if response.status_code >= 400:
             raise RuntimeError(f"{path} 失败: HTTP {response.status_code} {response.text[:200]}")
         data = response.json()
@@ -447,6 +608,9 @@ class WindsurfClient:
         auth1_token: str = "",
         referer: str = "/profile",
     ) -> bytes:
+        # ★ 错峰延迟，避免同时轰炸服务器（独立延迟，不限制总并发）
+        _staggered_delay(0.05, 0.2)
+        
         headers = {
             "accept": "*/*",
             "content-type": "application/proto",
@@ -458,23 +622,92 @@ class WindsurfClient:
             "sec-fetch-dest": "empty",
         }
         if account_id:
-            headers["x-devin-account-id"] = account_id
+            headers["X-Devin-Account-Id"] = account_id
         if org_id:
-            headers["x-devin-primary-org-id"] = org_id
+            headers["X-Devin-Primary-Org-Id"] = org_id
         if session_token:
-            headers["x-devin-session-token"] = session_token
-            headers["x-auth-token"] = session_token
+            headers["X-Devin-Session-Token"] = session_token
+            headers["X-Auth-Token"] = session_token
         if auth1_token:
-            headers["x-devin-auth1-token"] = auth1_token
-        response = self.s.post(
-            f"{WINDSURF_BASE}{SEAT_SERVICE}/{method}",
-            data=body,
-            headers=headers,
-            timeout=30,
+            headers["X-Devin-Auth1-Token"] = auth1_token
+        url = f"{WINDSURF_BASE}{SEAT_SERVICE}/{method}"
+        self.log(
+            "[WindsurfDiag][core][request] "
+            + _diag_auth_snapshot(
+                method=method,
+                account_id=account_id,
+                org_id=org_id,
+                session_token=session_token,
+                auth1_token=auth1_token,
+            )
+            + " headers="
+            + str({
+                "has_X-Devin-Account-Id": "X-Devin-Account-Id" in headers,
+                "has_X-Devin-Primary-Org-Id": "X-Devin-Primary-Org-Id" in headers,
+                "has_X-Devin-Session-Token": "X-Devin-Session-Token" in headers,
+                "has_X-Auth-Token": "X-Auth-Token" in headers,
+                "has_X-Devin-Auth1-Token": "X-Devin-Auth1-Token" in headers,
+                "referer": headers.get("referer", ""),
+            })
+        )
+        try:
+            response = self.s.post(
+                url,
+                data=body,
+                headers=headers,
+                timeout=30,
+            )
+        except Exception as exc:
+            if not self._should_retry_with_requests(exc):
+                raise
+            self.log(f"[WindsurfDiag][core][requests-fallback] proto method={method} reason={exc}")
+            response = self._build_requests_fallback_session().post(
+                url,
+                data=body,
+                headers=headers,
+                timeout=30,
+            )
+        if (
+            response.status_code == 401
+            and auth1_token
+            and "missing required header: X-Devin-Auth1-Token" in str(response.text or "")
+        ):
+            self.log("Windsurf proto request missing auth1 header on curl_cffi path, retrying with requests...")
+            fallback_response = self._build_requests_fallback_session().post(
+                url,
+                data=body,
+                headers=headers,
+                timeout=30,
+            )
+            fallback_content = bytes(fallback_response.content or b"")
+            fallback_text = str(getattr(fallback_response, "text", "") or "")
+            fallback_body = (
+                _format_proto_response_summary(method, fallback_content)
+                if fallback_response.status_code < 400
+                else fallback_text[:200]
+            )
+            self.log(
+                f"[WindsurfDiag][core][fallback-response] method={method} "
+                f"status={fallback_response.status_code} body={fallback_body}"
+            )
+            if fallback_response.status_code < 400:
+                return fallback_content
+            response = fallback_response
+        response_content = bytes(response.content or b"")
+        response_text = str(getattr(response, "text", "") or "")
+        response_body = (
+            _format_proto_response_summary(method, response_content)
+            if response.status_code < 400
+            else response_text[:200]
+        )
+        self.log(
+            f"[WindsurfDiag][core][response] method={method} status={response.status_code} body={response_body}"
         )
         if response.status_code >= 400:
-            raise RuntimeError(f"{method} 失败: HTTP {response.status_code} {response.text[:200]}")
-        return bytes(response.content or b"")
+            if method == "SubscribeToPlan" and "failed_precondition" in response_text and "not eligible for a pro trial" in response_text:
+                self.log("[WindsurfDiag][core][trial-ineligible] 服务端拒绝 Pro Trial：当前账号资格不满足，注册/鉴权链路本身已成功")
+            raise RuntimeError(f"{method} 失败: HTTP {response.status_code} {_normalize_proto_error(method, response_text)}")
+        return response_content
 
     def check_user_login_method(self, email: str) -> None:
         self._proto_post("CheckUserLoginMethod", _field_string(1, email), referer="/account/register")
@@ -538,9 +771,22 @@ class WindsurfClient:
         content = self._proto_post(
             "WindsurfPostAuth",
             _field_string(1, auth_token),
+            auth1_token=auth_token,
             referer="/account/register",
         )
         data = parse_post_auth_response(content)
+        if not data.get("auth_token"):
+            data["auth_token"] = auth_token
+        self.log(
+            "[WindsurfDiag][core][post_auth] "
+            + _diag_auth_snapshot(
+                method="WindsurfPostAuth(parsed)",
+                account_id=data.get("account_id", ""),
+                org_id=data.get("org_id", ""),
+                session_token=data.get("session_token", ""),
+                auth1_token=data.get("auth_token", ""),
+            )
+        )
         if not data.get("session_token"):
             raise RuntimeError("Windsurf 未返回 session_token")
         return data
@@ -557,6 +803,7 @@ class WindsurfClient:
             self._auth_body(session_token),
             account_id=account_id,
             org_id=org_id,
+            session_token=session_token,
         )
         return parse_current_user_response(content)
 
@@ -566,6 +813,7 @@ class WindsurfClient:
             self._auth_body(session_token, include_plan_status_flag=True),
             account_id=account_id,
             org_id=org_id,
+            session_token=session_token,
             referer="/subscription/usage",
         )
         return parse_plan_status_response(content)
@@ -576,6 +824,7 @@ class WindsurfClient:
             self._auth_body(session_token),
             account_id=account_id,
             org_id=org_id,
+            session_token=session_token,
             referer="/subscription/manage-plan",
         )
         return parse_stripe_subscription_state(content)
@@ -586,6 +835,7 @@ class WindsurfClient:
             self._auth_body(session_token),
             account_id=account_id,
             org_id=org_id,
+            session_token=session_token,
             referer="/pricing",
         )
         fields = parse_proto(content)

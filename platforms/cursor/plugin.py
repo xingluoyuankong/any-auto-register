@@ -26,9 +26,10 @@ class CursorPlatform(BasePlatform):
 
     # Declarative capabilities
     capabilities = [
-        "switch_desktop",   # Switch to desktop app
-        "query_state",      # Query account state/quota
-        "generate_link",    # Generate trial link
+        "switch_desktop",        # Switch to desktop app (via storage.json)
+        "visual_switch_desktop", # Visual auto-login desktop app (via automation)
+        "query_state",           # Query account state/quota
+        "generate_link",         # Generate trial link
     ]
 
     def __init__(self, config: RegisterConfig = None, mailbox: BaseMailbox = None):
@@ -86,8 +87,14 @@ class CursorPlatform(BasePlatform):
             ),
             oauth_runner=self._run_browser_oauth,
             capability=RegistrationCapability(oauth_headless_requires_browser_reuse=True),
-            otp_spec=OtpSpec(wait_message="等待 Cursor 邮箱验证码...", success_label="验证码"),
-            use_captcha_for_mailbox=True,
+            otp_spec=OtpSpec(
+                wait_message="等待 Cursor 邮箱验证码...",
+                success_label="验证码",
+                keyword="Cursor",
+                timeout=180,
+                code_pattern=r"\b\d{6}\b"
+            ),
+            use_captcha_for_mailbox=False,  # browser_register.py 有内置 Turnstile 处理，不需要外部验证码
         )
 
     def build_protocol_oauth_adapter(self):
@@ -109,7 +116,13 @@ class CursorPlatform(BasePlatform):
                 otp_callback=artifacts.otp_callback,
                 captcha_solver=artifacts.captcha_solver,
             ),
-            otp_spec=OtpSpec(wait_message="等待验证码..."),
+            otp_spec=OtpSpec(
+                wait_message="等待 Cursor 邮箱验证码...",
+                success_label="验证码",
+                keyword="Cursor",
+                timeout=180,
+                code_pattern=r"\b\d{6}\b"
+            ),
             use_captcha=True,
         )
 
@@ -158,6 +171,7 @@ class CursorPlatform(BasePlatform):
             if not token:
                 return {"ok": False, "error": "账号缺少 token"}
             
+            # 直接切换账号，不需要密码
             ok, msg = switch_cursor_account(token)
             if not ok:
                 return {"ok": False, "error": msg}
@@ -260,5 +274,70 @@ class CursorPlatform(BasePlatform):
                     "trial_length_days": billing_info.get("trialLengthDays"),
                 },
             }
+        
+        elif action_id == "visual_switch_desktop":
+            """可视切换到桌面应用 - 自动点击登录、获取验证码、完成登录"""
+            from platforms.cursor.desktop_automation_simple import CursorDesktopAutomation
+            from platforms.cursor.switch import get_cursor_user_info
+
+            email = account.email
+            token = account.token
+
+            if not email:
+                return {"ok": False, "error": "账号缺少邮箱"}
+
+            # 创建验证码回调函数
+            def otp_callback():
+                """从邮箱获取验证码"""
+                # 尝试使用 GPTMail
+                try:
+                    from core.base_mailbox import GptMailMailbox
+                    mailbox = GptMailMailbox()
+
+                    # 检查邮箱是否匹配
+                    account_info = mailbox.get_email()
+                    if account_info.email == email:
+                        return mailbox.wait_for_code(
+                            sender_contains="cursor",
+                            subject_contains="verification",
+                            timeout=120
+                        )
+                except Exception as e:
+                    print(f"GPTMail 获取验证码失败: {e}")
+
+                # 如果 GPTMail 不匹配，尝试其他方式
+                # 可以在这里添加其他邮箱服务的支持
+                return None
+            
+            # 执行桌面自动化登录
+            automation = CursorDesktopAutomation(
+                email=email,
+                otp_callback=otp_callback,
+                log_fn=print
+            )
+            
+            result = automation.run_auto_login()
+            
+            if result["success"]:
+                # 验证登录是否成功
+                user_info = get_cursor_user_info(token) if token else None
+                return {
+                    "ok": True,
+                    "data": {
+                        "message": "可视切换成功 - 已自动完成桌面应用登录",
+                        "email": email,
+                        "user_info": user_info,
+                        "auto_login_result": result,
+                    }
+                }
+            else:
+                return {
+                    "ok": False,
+                    "error": f"自动登录失败: {result.get('error', '未知错误')}",
+                    "data": {
+                        "email": email,
+                        "auto_login_result": result,
+                    }
+                }
         
         raise NotImplementedError(f"未知操作: {action_id}")

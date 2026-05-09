@@ -1,0 +1,11 @@
+{
+  "success": false,
+  "email": "avtfshzz@guerrillamailblock.com",
+  "password": null,
+  "token": null,
+  "error": "突破性访问失败",
+  "steps": {
+    "email_created": true,
+    "session_created": true
+  }
+}

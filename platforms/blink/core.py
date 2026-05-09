@@ -14,6 +14,8 @@ blink.new 注册与账号状态请求封装。
 """
 from __future__ import annotations
 
+import random
+import time
 from typing import Any, Callable
 
 from curl_cffi import requests as curl_requests
@@ -32,7 +34,7 @@ _SUBSCRIBED_TIERS = {"pro", "team", "business", "enterprise"}
 UA = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
     "AppleWebKit/537.36 (KHTML, like Gecko) "
-    "Chrome/146.0.0.0 Safari/537.36"
+    "Chrome/133.0.0.0 Safari/537.36"
 )
 
 
@@ -194,19 +196,75 @@ def extract_blink_account_context(account: Any) -> dict[str, str]:
 class BlinkRegister:
     def __init__(self, proxy: str | None = None):
         self.s = curl_requests.Session()
-        self.s.impersonate = "chrome131"
+        # 使用更新的 chrome133a 指纹，更难被检测（curl_cffi 支持版本）
+        try:
+            from curl_cffi.requests import BrowserType
+            self.s.impersonate = BrowserType.chrome133a
+        except Exception:
+            self.s.impersonate = "chrome133a"
         if proxy:
             self.s.proxies = {"http": proxy, "https": proxy}
         self.s.headers.update(
             {
                 "user-agent": UA,
-                "accept-language": "zh-CN,zh;q=0.9",
-                "sec-ch-ua": '"Chromium";v="146", "Not-A.Brand";v="24", "Google Chrome";v="146"',
+                "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+                "accept-language": "en-US,en;q=0.9,zh-CN;q=0.8,zh;q=0.7",
+                "accept-encoding": "gzip, deflate, br, zstd",
+                "sec-ch-ua": '"Not(A:Brand";v="99", "Google Chrome";v="133", "Chromium";v="133"',
                 "sec-ch-ua-mobile": "?0",
                 "sec-ch-ua-platform": '"macOS"',
+                "sec-ch-ua-arch": '"x86"',
+                "sec-ch-ua-bitness": '"64"',
+                "sec-ch-ua-full-version": '"133.0.0.0"',
+                "sec-ch-ua-full-version-list": '"Not(A:Brand";v="99.0.0.0", "Google Chrome";v="133.0.0.0", "Chromium";v="133.0.0.0"',
+                "upgrade-insecure-requests": "1",
+                "dnt": "1",
+                "sec-gpc": "1",
+                "cache-control": "max-age=0",
+                "sec-ch-prefers-color-scheme": "light",
             }
         )
         self._log: Callable[[str], None] = print
+        # 预热会话 - 先访问主页获取必要cookie
+        self._warmup_session()
+
+    def _warmup_session(self) -> None:
+        """预热会话：访问主页获取必要的cookies和初始状态，绕过bot检测"""
+        try:
+            self._log("[预热] 初始化会话...")
+            # 先访问主页获取初始cookies
+            resp = self.s.get(
+                BLINK_BASE,
+                headers={
+                    "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                    "accept-language": "en-US,en;q=0.9",
+                    "sec-fetch-dest": "document",
+                    "sec-fetch-mode": "navigate",
+                    "sec-fetch-site": "none",
+                    "sec-fetch-user": "?1",
+                },
+                timeout=30
+            )
+            self._log(f"[预热] 主页访问状态: {resp.status_code}")
+            # 访问注册页面获取更多上下文
+            time.sleep(0.5)  # 短暂延迟模拟真实用户行为
+            resp2 = self.s.get(
+                f"{BLINK_BASE}/sign-up",
+                headers={
+                    "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                    "accept-language": "en-US,en;q=0.9",
+                    "referer": BLINK_BASE,
+                    "sec-fetch-dest": "document",
+                    "sec-fetch-mode": "navigate",
+                    "sec-fetch-site": "same-origin",
+                    "sec-fetch-user": "?1",
+                },
+                timeout=30
+            )
+            self._log(f"[预热] 注册页访问状态: {resp2.status_code}")
+            time.sleep(0.3)  # 添加小延迟
+        except Exception as e:
+            self._log(f"[预热] 警告: 会话预热失败: {e}")
 
     def log(self, msg: str) -> None:
         self._log(msg)
@@ -235,17 +293,22 @@ class BlinkRegister:
 
     def step1_send_magic_link(self, email: str, *, redirect_url: str = "/") -> bool:
         self.log(f"Step1: 发送魔法链接到 {email}")
+        # 添加随机延迟，模拟真实用户输入邮箱后的行为
+        time.sleep(random.uniform(0.5, 1.5))
         response = self.s.post(
             f"{BLINK_BASE}/api/auth/main-app/magic-link",
             json={"email": email, "redirectUrl": redirect_url or "/"},
             headers={
                 "accept": "*/*",
+                "accept-language": "en-US,en;q=0.9",
                 "content-type": "application/json",
                 "origin": BLINK_BASE,
                 "referer": f"{BLINK_BASE}/sign-up",
                 "sec-fetch-site": "same-origin",
                 "sec-fetch-mode": "cors",
                 "sec-fetch-dest": "empty",
+                "x-requested-with": "XMLHttpRequest",
+                "priority": "u=1, i",
             },
         )
         self.log(f"  -> {response.status_code} {response.text[:200]}")

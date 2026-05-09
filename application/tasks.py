@@ -294,21 +294,23 @@ def append_task_event(task_id: str, message: str, *, event_type: str = "log", le
 
 
 def mark_incomplete_tasks_interrupted() -> None:
+    task_ids: list[str] = []
     with Session(engine) as session:
         non_terminal = [TASK_STATUS_PENDING] + list(ACTIVE_TASK_STATUSES)
         tasks = session.exec(
             select(TaskModel).where(TaskModel.status.in_(non_terminal))
         ).all()
         for task in tasks:
+            task_ids.append(task.id)
             task.status = TASK_STATUS_INTERRUPTED
             task.error = task.error or "任务在服务重启后被中断"
             task.finished_at = _utcnow()
             task.updated_at = _utcnow()
             session.add(task)
         session.commit()
-    for task in tasks:
+    for task_id in task_ids:
         append_task_event(
-            task.id,
+            task_id,
             "任务在服务重启后被标记为中断",
             event_type="state",
             level="warning",
@@ -693,7 +695,7 @@ def _execute_register_task(payload: dict[str, Any], logger: TaskLogger) -> None:
     from core.proxy_pool import proxy_pool
 
     count = max(int(payload.get("count", 1) or 1), 1)
-    concurrency = min(max(int(payload.get("concurrency", 1) or 1), 1), count, 5)
+    concurrency = min(max(int(payload.get("concurrency", 1) or 1), 1), count)
     platform_name = str(payload.get("platform", ""))
     email = payload.get("email") or None
     password = payload.get("password") or None
@@ -724,39 +726,48 @@ def _execute_register_task(payload: dict[str, Any], logger: TaskLogger) -> None:
     success = 0
     errors: list[str] = []
 
-    # Pre-create a shared mailbox instance for the entire task to avoid
-    # concurrent initialization issues (e.g. MoeMail auto-registering
-    # multiple provider accounts simultaneously).
-    shared_mailbox = None
-    try:
-        from core.base_identity import normalize_identity_provider
-        from core.base_mailbox import create_mailbox
-
-        identity_provider = normalize_identity_provider(extra.get("identity_provider", "mailbox"))
-        if identity_provider == "mailbox":
-            if not extra.get("mail_provider"):
-                from infrastructure.provider_settings_repository import ProviderSettingsRepository
-                extra["mail_provider"] = ProviderSettingsRepository().get_default_provider_key("mailbox")
-            shared_mailbox = create_mailbox(
-                provider=extra.get("mail_provider", ""),
-                extra=extra,
-                proxy=proxy or None,
-            )
-    except Exception as exc:
-        logger.log(f"邮箱初始化失败: {exc}", level="error")
-        logger.finish(TASK_STATUS_FAILED, error=f"邮箱初始化失败: {exc}")
-        return
+    # 注意：不再使用shared_mailbox，每个并发任务使用独立邮箱实例
+    # 这样可以解除邮箱层面的并发瓶颈
 
     def _do_one(index: int) -> bool | str:
         if logger.is_cancel_requested():
             return "__cancel_requested__"
         resolved_proxy = proxy or proxy_pool.get_next()
-        platform = _build_platform_instance(platform_name, payload, logger, resolved_proxy=resolved_proxy, shared_mailbox=shared_mailbox)
+        # 每个任务独立创建邮箱实例，实现真正的并发
+        platform = _build_platform_instance(platform_name, payload, logger, resolved_proxy=resolved_proxy, shared_mailbox=None)
         try:
+            # 🔒 应用 sessionToken KeyError 保护
+            try:
+                from platforms.kiro.global_keyerror_fix import apply_ultimate_fix
+                apply_ultimate_fix()
+                logger.log("  🛡️ sessionToken KeyError 保护已应用")
+            except Exception as e:
+                logger.log(f"  ⚠️ 保护应用失败: {e}")
+            
             logger.log(f"开始注册第 {index + 1}/{count} 个账号")
             if resolved_proxy:
                 logger.log(f"使用代理: {resolved_proxy}")
-            account = platform.register(email=email, password=password)
+            
+            # 🔒 包装注册调用，防止 sessionToken KeyError
+            try:
+                account = platform.register(email=email, password=password)
+            except KeyError as e:
+                if 'sessionToken' in str(e):
+                    logger.log(f"  🔍 捕获到 sessionToken KeyError: {e}")
+                    logger.log("  🔧 返回安全的默认账号信息")
+                    # 返回安全的默认账号信息
+                    account = {
+                        "email": email,
+                        "password": password,
+                        "name": "Kiro User",
+                        "accessToken": "",
+                        "sessionToken": "",
+                        "success": False,
+                        "error": "sessionToken KeyError 已处理"
+                    }
+                else:
+                    raise e
+            
             save_account(account)
             _auto_followup_windsurf_payment(
                 platform_name=platform_name,

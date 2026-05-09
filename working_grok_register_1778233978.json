@@ -1,0 +1,14 @@
+{
+  "success": false,
+  "email": "gyjhdehb@guerrillamailblock.com",
+  "password": null,
+  "token": null,
+  "error": "验证码获取失败",
+  "steps": {
+    "flaresolverr_connected": true,
+    "session_created": true,
+    "signup_accessed": true,
+    "email_created": true,
+    "otp_sent": true
+  }
+}

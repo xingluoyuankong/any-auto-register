@@ -74,9 +74,18 @@ STANDARD_CAPABILITIES: Dict[str, CapabilityDefinition] = {
     "switch_desktop": CapabilityDefinition(
         id="switch_desktop",
         label="切换到桌面应用",
-        description="Switch to desktop application",
+        description="Switch to desktop application via storage.json",
         category="auth",
         icon="monitor",
+        ui_hints={"inline": True, "priority": 5}
+    ),
+    
+    "visual_switch_desktop": CapabilityDefinition(
+        id="visual_switch_desktop",
+        label="可视切换到桌面应用",
+        description="Auto-login desktop app using visual automation (click, input OTP)",
+        category="auth",
+        icon="monitor-play",
         ui_hints={"inline": True, "priority": 5}
     ),
     

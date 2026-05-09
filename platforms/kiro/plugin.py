@@ -94,7 +94,13 @@ class KiroPlatform(BasePlatform):
             ),
             oauth_runner=self._run_protocol_oauth,
             capability=RegistrationCapability(oauth_headless_requires_browser_reuse=True),
-            otp_spec=OtpSpec(wait_message="等待验证码..."),
+            otp_spec=OtpSpec(
+                wait_message="等待 Kiro 邮箱验证码...",
+                success_label="验证码",
+                keyword="Kiro",
+                timeout=180,
+                code_pattern=r"\b\d{6}\b"
+            ),
         )
 
     def build_protocol_oauth_adapter(self):
@@ -105,6 +111,42 @@ class KiroPlatform(BasePlatform):
 
     def build_protocol_mailbox_adapter(self):
         def _build_worker(ctx, artifacts):
+            import importlib
+            import sys
+            
+            # 🔥 应用运行时强制修复，彻底解决 sessionToken KeyError
+            try:
+                # 导入并应用运行时修复
+                from platforms.kiro.runtime_fix import apply_runtime_protection
+                apply_runtime_protection()
+                ctx.log("  🔧 运行时强制修复已应用")
+            except Exception as e:
+                ctx.log(f"  ⚠️ 运行时修复失败: {e}")
+            
+            # 🔄 强制重载所有 Kiro 相关模块，防止缓存问题
+            modules_to_reload = [
+                'platforms.kiro.protocol_mailbox',
+                'platforms.kiro.core',
+                'platforms.kiro.plugin'
+            ]
+            
+            # 先清除模块缓存
+            for module_name in modules_to_reload:
+                if module_name in sys.modules:
+                    try:
+                        del sys.modules[module_name]
+                        ctx.log(f"  🗑️ 清除模块缓存: {module_name}")
+                    except Exception as e:
+                        ctx.log(f"  ⚠️ 清除缓存失败 {module_name}: {e}")
+            
+            # 然后重新导入
+            for module_name in modules_to_reload:
+                try:
+                    importlib.import_module(module_name)
+                    ctx.log(f"  🔄 重新导入模块: {module_name}")
+                except Exception as e:
+                    ctx.log(f"  ⚠️ 重新导入失败 {module_name}: {e}")
+            
             from platforms.kiro.protocol_mailbox import KiroProtocolMailboxWorker
 
             return KiroProtocolMailboxWorker(proxy=ctx.proxy, tag="KIRO", log_fn=ctx.log)
@@ -124,8 +166,11 @@ class KiroPlatform(BasePlatform):
             worker_builder=_build_worker,
             register_runner=_run_worker,
             otp_spec=OtpSpec(
-                wait_message="等待验证码...",
-                timeout=resolve_timeout(self.config.extra or {}, ("otp_timeout",), 120),
+                wait_message="等待 Kiro 邮箱验证码...",
+                success_label="验证码",
+                keyword="Kiro",
+                timeout=resolve_timeout(self.config.extra or {}, ("otp_timeout",), 180),
+                code_pattern=r"\b\d{6}\b"
             ),
         )
 

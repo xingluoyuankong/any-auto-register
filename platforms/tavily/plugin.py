@@ -62,8 +62,18 @@ class TavilyPlatform(BasePlatform):
             ),
             oauth_runner=self._run_browser_oauth,
             capability=RegistrationCapability(oauth_allowed_executor_types=("headed",)),
-            otp_spec=OtpSpec(wait_message="等待验证码邮件..."),
-            link_spec=LinkSpec(wait_message="等待验证链接邮件..."),
+            otp_spec=OtpSpec(
+                wait_message="等待 Tavily 邮箱验证码...",
+                success_label="验证码",
+                keyword="Tavily",
+                timeout=180,
+                code_pattern=r"\b\d{6}\b"
+            ),
+            link_spec=LinkSpec(
+                wait_message="等待 Tavily 验证链接邮件...",
+                keyword="Tavily",
+                timeout=180
+            ),
             use_captcha_for_mailbox=True,
             preflight=self._browser_preflight,
         )
@@ -100,7 +110,13 @@ class TavilyPlatform(BasePlatform):
                 password=ctx.password,
                 otp_callback=artifacts.otp_callback,
             ),
-            otp_spec=OtpSpec(wait_message="等待验证码邮件..."),
+            otp_spec=OtpSpec(
+                wait_message="等待 Tavily 邮箱验证码...",
+                success_label="验证码",
+                keyword="Tavily",
+                timeout=180,
+                code_pattern=r"\b\d{6}\b"
+            ),
             use_captcha=True,
             use_executor=True,
         )

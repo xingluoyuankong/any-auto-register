@@ -1,0 +1,11 @@
+{
+  "success": false,
+  "email": "cfibojug@guerrillamailblock.com",
+  "password": null,
+  "token": null,
+  "error": "纯协议访问失败",
+  "steps": {
+    "email_created": true,
+    "session_created": true
+  }
+}

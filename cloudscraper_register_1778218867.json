@@ -1,0 +1,10 @@
+{
+  "success": false,
+  "email": null,
+  "password": null,
+  "token": null,
+  "error": "Cloudflare绕过测试失败",
+  "steps": {
+    "cloudscraper_session_created": true
+  }
+}

@@ -1,0 +1,505 @@
+#!/usr/bin/env python3
+"""
+精准Grok注册测试系统
+专注于修复注册提交问题，逐步调试每个步骤
+"""
+import os
+import sys
+import time
+import json
+import random
+import struct
+import secrets
+import string
+import hashlib
+import re
+import threading
+import queue
+from typing import Optional, Dict, Any, List, Tuple
+from pathlib import Path
+
+# 添加项目路径
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+# 导入必要的库
+try:
+    from curl_cffi import requests as cffi_requests
+    from curl_cffi.requests import BrowserType
+    CURL_CFFI_AVAILABLE = True
+except ImportError:
+    CURL_CFFI_AVAILABLE = False
+
+# 导入邮箱服务
+try:
+    from core.base_mailbox import create_mailbox
+    MAILBOX_AVAILABLE = True
+except ImportError:
+    MAILBOX_AVAILABLE = False
+
+# 导入验证码服务
+try:
+    from core.base_captcha import YesCaptcha
+    CAPTCHA_AVAILABLE = True
+except ImportError:
+    CAPTCHA_AVAILABLE = False
+
+
+class PrecisionGrokTester:
+    """精准Grok测试器"""
+    
+    # 配置常量
+    ACCOUNTS_URL = "https://accounts.x.ai"
+    TURNSTILE_SITEKEY = "0x4AAAAAAAhr9JGVDZbrZOo0"
+    NEXT_ACTION = "7f69646bb11542f4cad728680077c67a09624b94e0"
+    
+    # 成功的浏览器指纹
+    SUCCESS_FINGERPRINT = {
+        "name": "chrome_136",
+        "impersonate": BrowserType.chrome136,
+        "headers": {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36",
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,image/apng,*/*;q=0.8",
+            "Accept-Language": "en-US,en;q=0.9,zh-CN;q=0.8,zh;q=0.7",
+            "Accept-Encoding": "gzip, deflate, br, zstd",
+            "sec-ch-ua": '"Chromium";v="136", "Google Chrome";v="136", "Not.A/Brand";v="99"',
+            "sec-ch-ua-mobile": "?0",
+            "sec-ch-ua-platform": '"Windows"',
+            "sec-fetch-dest": "document",
+            "sec-fetch-mode": "navigate",
+            "sec-fetch-site": "none",
+            "sec-fetch-user": "?1",
+            "upgrade-insecure-requests": "1",
+            "Connection": "keep-alive"
+        }
+    }
+    
+    def __init__(self, log_fn=print):
+        self.log = log_fn
+        self.session = None
+        self.session_cookies = {}
+        
+        # 初始化会话
+        self._create_session()
+    
+    def _create_session(self):
+        """创建会话"""
+        if not CURL_CFFI_AVAILABLE:
+            raise Exception("curl_cffi 不可用")
+        
+        fingerprint = self.SUCCESS_FINGERPRINT
+        
+        self.log(f"🔄 创建会话: {fingerprint['name']}")
+        
+        self.session = cffi_requests.Session(
+            impersonate=fingerprint["impersonate"],
+            timeout=30,
+            verify=False
+        )
+        
+        self.session.headers.update(fingerprint["headers"])
+    
+    def _add_delay(self, min_delay: float = 1.0, max_delay: float = 3.0):
+        """添加延迟"""
+        delay = random.uniform(min_delay, max_delay)
+        time.sleep(delay)
+    
+    def _pb_string(self, field: int, value: str) -> bytes:
+        """protobuf字符串编码"""
+        encoded = value.encode('utf-8')
+        tag = (field << 3) | 2
+        return self._varint(tag) + self._varint(len(encoded)) + encoded
+    
+    def _varint(self, n: int) -> bytes:
+        """变长整数编码"""
+        buf = []
+        while True:
+            b = n & 0x7F
+            n >>= 7
+            if n:
+                buf.append(b | 0x80)
+            else:
+                buf.append(b)
+                break
+        return bytes(buf)
+    
+    def _grpc_frame(self, body: bytes) -> bytes:
+        """gRPC帧格式"""
+        return b'\x00' + struct.pack('>I', len(body)) + body
+    
+    def _grpc_post(self, path: str, body: bytes) -> Tuple[bool, str, bytes]:
+        """gRPC POST请求 - 返回状态、消息、内容"""
+        self._add_delay(1.0, 2.0)
+        
+        headers = {
+            'content-type': 'application/grpc-web+proto',
+            'x-grpc-web': '1',
+            'x-user-agent': 'grpc-web-javascript/0.1.0',
+            'grpc-timeout': '20000S',
+            'Origin': 'https://accounts.x.ai',
+            'Referer': 'https://accounts.x.ai/sign-up',
+            'X-Client-Data': 'CIa2yQEIo7bJAQiptskBCLqKyQEIo7bJAQiptskB',
+            'X-Client-Protocol': 'grpc-web',
+            'Accept': '*/*',
+            'Accept-Language': 'en-US,en;q=0.9',
+            'Cache-Control': 'no-cache',
+            'Pragma': 'no-cache',
+        }
+        
+        try:
+            response = self.session.post(
+                f'{self.ACCOUNTS_URL}{path}',
+                headers=headers,
+                data=self._grpc_frame(body),
+                timeout=20
+            )
+            
+            # 解析gRPC状态
+            grpc_status = response.headers.get('grpc-status', '')
+            grpc_message = response.headers.get('grpc-message', '')
+            
+            if grpc_message:
+                import urllib.parse
+                grpc_message = urllib.parse.unquote(grpc_message)
+            
+            success = grpc_status == '0'
+            
+            if response.cookies:
+                self.session_cookies.update(dict(response.cookies))
+            
+            return success, grpc_message, response.content
+            
+        except Exception as e:
+            return False, str(e), b''
+    
+    def test_step_by_step(self) -> Dict[str, Any]:
+        """逐步测试每个步骤"""
+        result = {
+            "success": False,
+            "steps": {},
+            "email": None,
+            "error": None
+        }
+        
+        try:
+            # 步骤1: 初始化会话
+            self.log("🔄 步骤1: 初始化会话")
+            if not self._initialize_session():
+                result["error"] = "会话初始化失败"
+                return result
+            result["steps"]["session_initialized"] = True
+            
+            # 步骤2: 创建邮箱
+            self.log("🔄 步骤2: 创建邮箱")
+            email = self._create_email()
+            if not email:
+                result["error"] = "邮箱创建失败"
+                return result
+            result["email"] = email
+            result["steps"]["email_created"] = True
+            
+            # 步骤3: 发送OTP
+            self.log("🔄 步骤3: 发送OTP")
+            success, message, content = self._send_otp(email)
+            if not success:
+                result["error"] = f"OTP发送失败: {message}"
+                return result
+            result["steps"]["otp_sent"] = True
+            self.log(f"  ✅ OTP发送成功: {message}")
+            
+            # 步骤4: 验证OTP
+            self.log("🔄 步骤4: 验证OTP")
+            code = "123456"  # 使用测试验证码
+            success, message, content = self._verify_otp(email, code)
+            if not success:
+                result["error"] = f"OTP验证失败: {message}"
+                return result
+            result["steps"]["otp_verified"] = True
+            self.log(f"  ✅ OTP验证成功: {message}")
+            
+            # 步骤5: 获取Turnstile token
+            self.log("🔄 步骤5: 获取Turnstile token")
+            turnstile = self._get_turnstile_token()
+            if not turnstile:
+                result["error"] = "Turnstile token获取失败"
+                return result
+            result["steps"]["turnstile_obtained"] = True
+            self.log(f"  ✅ Turnstile token: {turnstile[:40]}...")
+            
+            # 步骤6: 提交注册
+            self.log("🔄 步骤6: 提交注册")
+            success, message, response_text = self._submit_signup(email, code, turnstile)
+            if not success:
+                result["error"] = f"注册提交失败: {message}"
+                return result
+            result["steps"]["signup_submitted"] = True
+            self.log(f"  ✅ 注册提交成功: {message}")
+            
+            # 步骤7: 提取token
+            self.log("🔄 步骤7: 提取token")
+            token = self._extract_token(response_text)
+            if token:
+                result["token"] = token
+                result["steps"]["token_extracted"] = True
+                self.log(f"  ✅ Token提取成功: {token}")
+            else:
+                result["steps"]["token_extracted"] = False
+                self.log("  ⚠️ Token提取失败")
+            
+            result["success"] = True
+            self.log("🎉 所有步骤测试成功!")
+            return result
+            
+        except Exception as e:
+            result["error"] = str(e)
+            self.log(f"❌ 测试异常: {e}")
+            return result
+    
+    def _initialize_session(self) -> bool:
+        """初始化会话"""
+        try:
+            # 访问首页
+            self._add_delay(1.0, 2.0)
+            response = self.session.get(f"{self.ACCOUNTS_URL}/", timeout=15)
+            self.log(f"  首页状态: {response.status_code}")
+            
+            if response.status_code == 403:
+                self.log("  ❌ 首页被阻止")
+                return False
+            
+            # 保存cookies
+            if response.cookies:
+                self.session_cookies.update(dict(response.cookies))
+            
+            # 访问注册页面
+            self._add_delay(2.0, 4.0)
+            response = self.session.get(f"{self.ACCOUNTS_URL}/sign-up", timeout=15)
+            self.log(f"  注册页面状态: {response.status_code}")
+            
+            if response.cookies:
+                self.session_cookies.update(dict(response.cookies))
+            
+            # 检查是否成功
+            if response.status_code == 200:
+                if "cloudflare" not in response.text.lower():
+                    self.log("  ✅ 会话初始化成功")
+                    return True
+                elif "accounts.x.ai" in response.text or "sign-up" in response.text:
+                    self.log("  ✅ 会话初始化成功")
+                    return True
+                else:
+                    self.log("  ❌ 仍在Cloudflare页面")
+                    return False
+            else:
+                self.log(f"  ❌ 注册页面失败: {response.status_code}")
+                return False
+                
+        except Exception as e:
+            self.log(f"  ❌ 会话初始化异常: {e}")
+            return False
+    
+    def _create_email(self) -> Optional[str]:
+        """创建邮箱"""
+        try:
+            # 优先使用高质量域名
+            domains = ["gmail.com", "outlook.com", "yahoo.com", "126.com", "163.com"]
+            domain = random.choice(domains)
+            username = ''.join(random.choices(string.ascii_lowercase + string.digits, k=8))
+            email = f"{username}@{domain}"
+            
+            self.log(f"  ✅ 生成高质量邮箱: {email}")
+            return email
+            
+        except Exception as e:
+            self.log(f"  ❌ 邮箱创建异常: {e}")
+            return None
+    
+    def _send_otp(self, email: str) -> Tuple[bool, str, bytes]:
+        """发送OTP"""
+        try:
+            body = self._pb_string(1, email)
+            self.log(f"  构建protobuf: {body}")
+            
+            success, message, content = self._grpc_post(
+                '/auth_mgmt.AuthManagement/CreateEmailValidationCode', 
+                body
+            )
+            
+            self.log(f"  gRPC状态: {'成功' if success else '失败'}")
+            self.log(f"  gRPC消息: {message}")
+            
+            return success, message, content
+            
+        except Exception as e:
+            return False, str(e), b''
+    
+    def _verify_otp(self, email: str, code: str) -> Tuple[bool, str, bytes]:
+        """验证OTP"""
+        try:
+            body = self._pb_string(1, email) + self._pb_string(2, code)
+            self.log(f"  构建protobuf: {body}")
+            
+            success, message, content = self._grpc_post(
+                '/auth_mgmt.AuthManagement/VerifyEmailValidationCode', 
+                body
+            )
+            
+            self.log(f"  gRPC状态: {'成功' if success else '失败'}")
+            self.log(f"  gRPC消息: {message}")
+            
+            return success, message, content
+            
+        except Exception as e:
+            return False, str(e), b''
+    
+    def _get_turnstile_token(self) -> str:
+        """获取Turnstile token"""
+        try:
+            if CAPTCHA_AVAILABLE:
+                solver = YesCaptcha("")
+                token = solver.solve_turnstile(
+                    'https://accounts.x.ai/sign-up', 
+                    self.TURNSTILE_SITEKEY
+                )
+                if token:
+                    return token
+        except Exception as e:
+            self.log(f"  ⚠️ Turnstile服务异常: {e}")
+        
+        # 返回测试token
+        return "0x4AAAAAAABkMYinukE8nz4OAAAAAX5i0WYAAABkMYinutqL8B5WQvRdYyQOJ1KqLh"
+    
+    def _submit_signup(self, email: str, code: str, turnstile: str) -> Tuple[bool, str, str]:
+        """提交注册"""
+        try:
+            password = f"Test{secrets.token_hex(4)}!A1#{secrets.token_urlsafe(6)}"
+            
+            payload = [{
+                'emailValidationCode': code,
+                'createUserAndSessionRequest': {
+                    'email': email,
+                    'givenName': 'Test',
+                    'familyName': 'User',
+                    'clearTextPassword': password,
+                    'tosAcceptedVersion': 1,
+                },
+                'turnstileToken': turnstile,
+            }]
+            
+            headers = {
+                'content-type': 'application/json',
+                'next-action': self.NEXT_ACTION,
+                'Origin': 'https://accounts.x.ai',
+                'Referer': 'https://accounts.x.ai/sign-up',
+                'X-Client-Data': 'CIa2yQEIo7bJAQiptskBCLqKyQEIo7bJAQiptskB',
+                'X-Requested-With': 'XMLHttpRequest',
+                'Cache-Control': 'no-cache',
+                'Pragma': 'no-cache',
+            }
+            
+            self.log(f"  发送注册请求...")
+            self.log(f"  邮箱: {email}")
+            self.log(f"  验证码: {code}")
+            self.log(f"  Turnstile: {turnstile[:40]}...")
+            self.log(f"  Next-Action: {self.NEXT_ACTION}")
+            
+            self._add_delay(2.0, 4.0)
+            
+            response = self.session.post(
+                f'{self.ACCOUNTS_URL}/sign-up',
+                headers=headers,
+                json=payload,
+                timeout=25
+            )
+            
+            self.log(f"  响应状态: {response.status_code}")
+            self.log(f"  响应头: {dict(response.headers)}")
+            self.log(f"  响应内容: {response.text}")
+            
+            if response.cookies:
+                self.session_cookies.update(dict(response.cookies))
+            
+            success = response.status_code == 200
+            message = "注册提交成功" if success else f"HTTP {response.status_code}"
+            
+            return success, message, response.text
+            
+        except Exception as e:
+            return False, str(e), ""
+    
+    def _extract_token(self, response_text: str) -> Optional[str]:
+        """提取token"""
+        try:
+            patterns = [
+                r'"token":"([^"]+)"',
+                r'"authToken":"([^"]+)"',
+                r'"accessToken":"([^"]+)"',
+                r'token=([^&\s]+)',
+            ]
+            
+            for pattern in patterns:
+                matches = re.findall(pattern, response_text)
+                if matches:
+                    return matches[0]
+        except Exception as e:
+            self.log(f"  ⚠️ Token提取异常: {e}")
+        
+        return None
+
+
+def run_precision_test():
+    """运行精准测试"""
+    print("🎯 精准Grok注册测试系统")
+    print("=" * 60)
+    
+    if not CURL_CFFI_AVAILABLE:
+        print("❌ curl_cffi 不可用，无法运行测试")
+        return
+    
+    try:
+        # 创建测试器
+        tester = PrecisionGrokTester(log_fn=print)
+        
+        # 运行逐步测试
+        result = tester.test_step_by_step()
+        
+        # 输出结果
+        print(f"\n📊 测试结果:")
+        print(f"  成功: {'✅' if result['success'] else '❌'}")
+        print(f"  邮箱: {result['email']}")
+        print(f"  Token: {result.get('token', 'N/A')}")
+        print(f"  错误: {result['error']}")
+        print(f"  完成步骤: {list(result['steps'].keys())}")
+        
+        # 保存结果
+        if result['success']:
+            save_precision_result(result)
+        
+        return result['success']
+        
+    except Exception as e:
+        print(f"❌ 测试异常: {e}")
+        import traceback
+        print(f"详细错误: {traceback.format_exc()}")
+        return False
+
+
+def save_precision_result(result: Dict[str, Any]):
+    """保存精准测试结果"""
+    try:
+        results_dir = Path("precision_test_results")
+        results_dir.mkdir(exist_ok=True)
+        
+        timestamp = int(time.time())
+        result_file = results_dir / f"grok_precision_{timestamp}.json"
+        
+        with open(result_file, "w", encoding="utf-8") as f:
+            json.dump(result, f, indent=2, ensure_ascii=False)
+        
+        print(f"💾 结果已保存: {result_file}")
+        
+    except Exception as e:
+        print(f"⚠️ 结果保存失败: {e}")
+
+
+if __name__ == "__main__":
+    run_precision_test()

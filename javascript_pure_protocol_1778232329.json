@@ -1,0 +1,17 @@
+{
+  "success": true,
+  "email": "nn8ul2y3@gmail.com",
+  "password": "Ne5cdce18!a7#es_Fxps8",
+  "token": null,
+  "error": null,
+  "steps": {
+    "flaresolverr_connected": true,
+    "flaresolverr_session_created": true,
+    "signup_page_accessed": true,
+    "email_created": true,
+    "otp_sent": true,
+    "code_obtained": true,
+    "code_filled": true,
+    "registration_completed": true
+  }
+}

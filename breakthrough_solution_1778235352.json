@@ -1,0 +1,10 @@
+{
+  "success": false,
+  "email": "nyatifma@guerrillamailblock.com",
+  "password": null,
+  "token": null,
+  "error": "curl绕过失败",
+  "steps": {
+    "email_created": true
+  }
+}

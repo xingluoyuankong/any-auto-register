@@ -1,0 +1,11 @@
+{
+  "success": false,
+  "email": "fojlfsju@guerrillamailblock.com",
+  "password": null,
+  "token": null,
+  "error": "验证码获取失败",
+  "steps": {
+    "email_created": true,
+    "manual_flow": true
+  }
+}

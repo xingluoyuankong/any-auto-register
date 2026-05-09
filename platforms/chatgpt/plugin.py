@@ -14,9 +14,7 @@ def _result_text(result, key: str) -> str:
 
 
 def _assert_complete_oauth_callback(result) -> None:
-    # NextAuth 流程只返回 account_id + access_token (+ session_token)
-    # 传统 Codex CLI 流程返回全部 4 个字段
-    required = ("account_id", "access_token")
+    required = ("account_id", "access_token", "refresh_token", "id_token")
     missing = [key for key in required if not _result_text(result, key)]
     if missing:
         raise RuntimeError(
@@ -173,7 +171,13 @@ class ChatGPTPlatform(BasePlatform):
             ),
             oauth_runner=self._run_protocol_oauth,
             capability=RegistrationCapability(oauth_headless_requires_browser_reuse=True),
-            otp_spec=OtpSpec(wait_message="等待验证码...", timeout=600),
+            otp_spec=OtpSpec(
+                wait_message="等待 ChatGPT 邮箱验证码...",
+                success_label="验证码",
+                keyword="ChatGPT",
+                timeout=600,
+                code_pattern=r"\b\d{6}\b"
+            ),
         )
 
     def build_protocol_oauth_adapter(self):
@@ -221,6 +225,14 @@ class ChatGPTPlatform(BasePlatform):
             register_runner=lambda worker, ctx, artifacts: worker.run(
                 email=ctx.identity.email,
                 password=ctx.password,
+                otp_callback=artifacts.otp_callback,
+            ),
+            otp_spec=OtpSpec(
+                wait_message="等待 ChatGPT 邮箱验证码...",
+                success_label="验证码",
+                keyword="ChatGPT",
+                timeout=600,
+                code_pattern=r"\b\d{6}\b"
             ),
         )
 

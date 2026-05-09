@@ -71,6 +71,7 @@ def create_captcha_solver(provider_key: str, extra: dict | None = None) -> BaseC
     from providers.captcha.manual import ManualCaptcha
     from providers.captcha.twocaptcha import TwoCaptcha
     from providers.captcha.yescaptcha import YesCaptcha
+    from providers.captcha.nopecha import NopeCHA
 
     key = str(provider_key or "").strip().lower()
     if key == "manual":
@@ -89,9 +90,59 @@ def create_captcha_solver(provider_key: str, extra: dict | None = None) -> BaseC
         if not client_key:
             raise RuntimeError("YesCaptcha Key 未配置，无法继续协议注册")
         return YesCaptcha(client_key)
-    if driver_type == "twocaptcha_api":
-        api_key = str(merged.get("twocaptcha_key", "") or "")
+    if key in ("two_captcha", "two_captcha_api"):
+        api_key = str(merged.get("two_captcha_api_key") or merged.get("api_key") or "")
         if not api_key:
-            raise RuntimeError("2Captcha Key 未配置，无法继续协议注册")
-        return TwoCaptcha(api_key)
+            raise RuntimeError("2Captcha需要API密钥")
+        return TwoCaptchaProvider(api_key=api_key)
+    if key in ("ai_captcha_bypass", "ai_captcha_bypass_api"):
+        from providers.captcha.ai_captcha_bypass import AiCaptchaBypassProvider
+        proxy = str(merged.get("captcha_proxy") or merged.get("proxy") or "") or None
+        return AiCaptchaBypassProvider(proxy=proxy)
+    if key in ("nopecha_free", "nopecha_free_api"):
+        from providers.captcha.nopecha_free import NopechaFreeProvider
+        proxy = str(merged.get("captcha_proxy") or merged.get("proxy") or "") or None
+        return NopechaFreeProvider(proxy=proxy)
+    if key in ("buster_free", "buster_free_api"):
+        from providers.captcha.buster_free import BusterFreeProvider
+        proxy = str(merged.get("captcha_proxy") or merged.get("proxy") or "") or None
+        return BusterFreeProvider(proxy=proxy)
+    if key in ("captcha_harvester_free", "captcha_harvester_free_api"):
+        from providers.captcha.captcha_harvester_free import CaptchaHarvesterFreeProvider
+        proxy = str(merged.get("captcha_proxy") or merged.get("proxy") or "") or None
+        return CaptchaHarvesterFreeProvider(proxy=proxy)
+    if key in ("image_captcha_solver_free", "image_captcha_solver_free_api"):
+        from providers.captcha.image_captcha_solver_free import ImageCaptchaSolverFreeProvider
+        proxy = str(merged.get("captcha_proxy") or merged.get("proxy") or "") or None
+        return ImageCaptchaSolverFreeProvider(proxy=proxy)
+    if driver_type == "nopecha_api":
+        api_key = str(merged.get("nopecha_api_key", "") or "")
+        if not api_key:
+            raise RuntimeError("NopeCHA API Key 未配置")
+        proxy = str(merged.get("nopecha_proxy") or merged.get("proxy") or "") or None
+        return NopeCHA(api_key=api_key, proxy=proxy)
+    if driver_type == "solvecaptcha_api":
+        api_key = str(merged.get("solvecaptcha_api_key", "") or "")
+        if not api_key:
+            raise RuntimeError("SolveCaptcha API Key 未配置")
+        proxy = str(merged.get("solvecaptcha_proxy") or merged.get("proxy") or "") or None
+        return SolveCaptcha(api_key=api_key, proxy=proxy)
+    if driver_type == "capmonster_api":
+        api_key = str(merged.get("capmonster_api_key", "") or "")
+        if not api_key:
+            raise RuntimeError("CapMonster API Key 未配置")
+        proxy = str(merged.get("capmonster_proxy") or merged.get("proxy") or "") or None
+        return CapMonster(api_key=api_key, proxy=proxy)
+    if driver_type == "anti_captcha_api":
+        api_key = str(merged.get("anti_captcha_api_key", "") or "")
+        if not api_key:
+            raise RuntimeError("Anti-Captcha API Key 未配置")
+        proxy = str(merged.get("anti_captcha_proxy") or merged.get("proxy") or "") or None
+        return AntiCaptcha(api_key=api_key, proxy=proxy)
+    if driver_type == "two_captcha_api":
+        api_key = str(merged.get("two_captcha_api_key", "") or "")
+        if not api_key:
+            raise RuntimeError("2Captcha API Key 未配置")
+        proxy = str(merged.get("two_captcha_proxy") or merged.get("proxy") or "") or None
+        return TwoCaptcha(api_key=api_key, proxy=proxy)
     raise ValueError(f"未知验证码解决器: {provider_key}")

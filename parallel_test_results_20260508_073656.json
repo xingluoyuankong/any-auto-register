@@ -1,0 +1,212 @@
+{
+  "start_time": "2026-05-08T07:36:56.280878",
+  "end_time": "2026-05-08T07:38:08.498026",
+  "test_config": {
+    "mailbox_providers": [
+      "temp_mail_api_new",
+      "maildrop_cc_api",
+      "guerrilla_mail_free",
+      "ten_minute_mail_free",
+      "tempmail_api_free_api"
+    ],
+    "captcha_providers": [
+      "image_captcha_solver_free_api",
+      "ai_captcha_bypass_api",
+      "nopecha_free_api",
+      "buster_free_api"
+    ],
+    "platforms": [
+      "tavily",
+      "cerebras"
+    ]
+  },
+  "results": {
+    "mailbox": {
+      "temp_mail_api_new": {
+        "provider": "temp_mail_api_new",
+        "status": "success",
+        "email": "jowens650@whirlygirlink.org",
+        "error": null,
+        "test_time": 2.2460391521453857,
+        "thread": "Mailbox-temp_mai",
+        "current_ids": 0
+      },
+      "maildrop_cc_api": {
+        "provider": "maildrop_cc_api",
+        "status": "success",
+        "email": "sholland822@czx.one",
+        "error": null,
+        "test_time": 2.1985998153686523,
+        "thread": "Mailbox-maildrop",
+        "current_ids": 0
+      },
+      "guerrilla_mail_free": {
+        "provider": "guerrilla_mail_free",
+        "status": "failed",
+        "email": null,
+        "error": "邮箱提供商 guerrilla_mail_free 测试失败: 邮箱 provider 不存在或未启用: guerrilla_mail_free",
+        "test_time": 0.536698579788208,
+        "thread": "Mailbox-guerrill",
+        "traceback": "Traceback (most recent call last):\n  File \"E:\\API获取工具\\auto-register-tools\\any-auto-register\\parallel_platform_test.py\", line 89, in test_mailbox_provider\n    mailbox = create_mailbox(provider_key, {})\n              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"E:\\API获取工具\\auto-register-tools\\any-auto-register\\core\\base_mailbox.py\", line 421, in create_mailbox\n    raise RuntimeError(f\"邮箱 provider 不存在或未启用: {provider_key}\")\nRuntimeError: 邮箱 provider 不存在或未启用: guerrilla_mail_free\n"
+      },
+      "ten_minute_mail_free": {
+        "provider": "ten_minute_mail_free",
+        "status": "failed",
+        "email": null,
+        "error": "邮箱提供商 ten_minute_mail_free 测试失败: 邮箱 provider 不存在或未启用: ten_minute_mail_free",
+        "test_time": 0.5356101989746094,
+        "thread": "Mailbox-ten_minu",
+        "traceback": "Traceback (most recent call last):\n  File \"E:\\API获取工具\\auto-register-tools\\any-auto-register\\parallel_platform_test.py\", line 89, in test_mailbox_provider\n    mailbox = create_mailbox(provider_key, {})\n              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"E:\\API获取工具\\auto-register-tools\\any-auto-register\\core\\base_mailbox.py\", line 421, in create_mailbox\n    raise RuntimeError(f\"邮箱 provider 不存在或未启用: {provider_key}\")\nRuntimeError: 邮箱 provider 不存在或未启用: ten_minute_mail_free\n"
+      },
+      "tempmail_api_free_api": {
+        "provider": "tempmail_api_free_api",
+        "status": "success",
+        "email": "icross361@flyhubs.top",
+        "error": null,
+        "test_time": 2.173823356628418,
+        "thread": "Mailbox-tempmail",
+        "current_ids": 0
+      }
+    },
+    "captcha": {
+      "image_captcha_solver_free_api": {
+        "provider": "image_captcha_solver_free_api",
+        "status": "success",
+        "token": "459113",
+        "error": null,
+        "test_time": 3.0175058841705322,
+        "thread": "Captcha-image_ca",
+        "confidence": 0.8836537908766242,
+        "method": "image_captcha_solver_ocr"
+      },
+      "ai_captcha_bypass_api": {
+        "provider": "ai_captcha_bypass_api",
+        "status": "failed",
+        "token": null,
+        "error": "验证码提供商 ai_captcha_bypass_api 测试失败: name 'AiCaptchaBypassProvider' is not defined",
+        "test_time": 0.5837137699127197,
+        "thread": "Captcha-ai_captc",
+        "traceback": "Traceback (most recent call last):\n  File \"E:\\API获取工具\\auto-register-tools\\any-auto-register\\parallel_platform_test.py\", line 133, in test_captcha_provider\n    captcha_solver = create_captcha_solver(provider_key, {})\n                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"E:\\API获取工具\\auto-register-tools\\any-auto-register\\core\\base_captcha.py\", line 100, in create_captcha_solver\n    return AiCaptchaBypassProvider(proxy=proxy)\n           ^^^^^^^^^^^^^^^^^^^^^^^\nNameError: name 'AiCaptchaBypassProvider' is not defined\n"
+      },
+      "nopecha_free_api": {
+        "provider": "nopecha_free_api",
+        "status": "failed",
+        "token": null,
+        "error": "验证码提供商 nopecha_free_api 测试失败: name 'NopechaFreeProvider' is not defined",
+        "test_time": 0.5852766036987305,
+        "thread": "Captcha-nopecha_",
+        "traceback": "Traceback (most recent call last):\n  File \"E:\\API获取工具\\auto-register-tools\\any-auto-register\\parallel_platform_test.py\", line 133, in test_captcha_provider\n    captcha_solver = create_captcha_solver(provider_key, {})\n                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"E:\\API获取工具\\auto-register-tools\\any-auto-register\\core\\base_captcha.py\", line 103, in create_captcha_solver\n    return NopechaFreeProvider(proxy=proxy)\n           ^^^^^^^^^^^^^^^^^^^\nNameError: name 'NopechaFreeProvider' is not defined\n"
+      },
+      "buster_free_api": {
+        "provider": "buster_free_api",
+        "status": "failed",
+        "token": null,
+        "error": "验证码提供商 buster_free_api 测试失败: name 'BusterFreeProvider' is not defined",
+        "test_time": 0.5867898464202881,
+        "thread": "Captcha-buster_f",
+        "traceback": "Traceback (most recent call last):\n  File \"E:\\API获取工具\\auto-register-tools\\any-auto-register\\parallel_platform_test.py\", line 133, in test_captcha_provider\n    captcha_solver = create_captcha_solver(provider_key, {})\n                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"E:\\API获取工具\\auto-register-tools\\any-auto-register\\core\\base_captcha.py\", line 106, in create_captcha_solver\n    return BusterFreeProvider(proxy=proxy)\n           ^^^^^^^^^^^^^^^^^^\nNameError: name 'BusterFreeProvider' is not defined\n"
+      }
+    },
+    "platform": {
+      "tavily-tempmail_api_free_api-image_captcha_solver_free_api": {
+        "platform": "tavily",
+        "mailbox_provider": "tempmail_api_free_api",
+        "captcha_provider": "image_captcha_solver_free_api",
+        "status": "error",
+        "email": "npalmer289@ferngrove.org",
+        "api_key": null,
+        "error": "tavily 注册异常: GPTMail 等待验证码超时 (60s)",
+        "test_time": 65.37618923187256,
+        "steps": {
+          "authorize": "success",
+          "captcha": "success",
+          "email": "success",
+          "otp": "running"
+        },
+        "thread": "Platform-tavily-tempma-image_",
+        "traceback": "Traceback (most recent call last):\n  File \"E:\\API获取工具\\auto-register-tools\\any-auto-register\\parallel_platform_test.py\", line 220, in test_platform_registration\n    otp = mailbox.wait_for_code(email_account, keyword=\"tavily\", timeout=60)\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"E:\\API获取工具\\auto-register-tools\\any-auto-register\\core\\base_mailbox.py\", line 102, in wait_for_code\n    return self._resolve_mailbox(account).wait_for_code(\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"E:\\API获取工具\\auto-register-tools\\any-auto-register\\core\\base_mailbox.py\", line 2369, in wait_for_code\n    raise TimeoutError(f\"GPTMail 等待验证码超时 ({timeout}s)\")\nTimeoutError: GPTMail 等待验证码超时 (60s)\n"
+      },
+      "tavily-maildrop_cc_api-image_captcha_solver_free_api": {
+        "platform": "tavily",
+        "mailbox_provider": "maildrop_cc_api",
+        "captcha_provider": "image_captcha_solver_free_api",
+        "status": "error",
+        "email": "jnichols893@birminghamlife.org.uk",
+        "api_key": null,
+        "error": "tavily 注册异常: GPTMail 等待验证码超时 (60s)",
+        "test_time": 67.85645174980164,
+        "steps": {
+          "authorize": "success",
+          "captcha": "success",
+          "email": "success",
+          "otp": "running"
+        },
+        "thread": "Platform-tavily-maildr-image_",
+        "traceback": "Traceback (most recent call last):\n  File \"E:\\API获取工具\\auto-register-tools\\any-auto-register\\parallel_platform_test.py\", line 220, in test_platform_registration\n    otp = mailbox.wait_for_code(email_account, keyword=\"tavily\", timeout=60)\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"E:\\API获取工具\\auto-register-tools\\any-auto-register\\core\\base_mailbox.py\", line 102, in wait_for_code\n    return self._resolve_mailbox(account).wait_for_code(\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"E:\\API获取工具\\auto-register-tools\\any-auto-register\\core\\base_mailbox.py\", line 2369, in wait_for_code\n    raise TimeoutError(f\"GPTMail 等待验证码超时 ({timeout}s)\")\nTimeoutError: GPTMail 等待验证码超时 (60s)\n"
+      },
+      "tavily-temp_mail_api_new-image_captcha_solver_free_api": {
+        "platform": "tavily",
+        "mailbox_provider": "temp_mail_api_new",
+        "captcha_provider": "image_captcha_solver_free_api",
+        "status": "error",
+        "email": "mbrooks103@alwayss.uno",
+        "api_key": null,
+        "error": "tavily 注册异常: GPTMail 等待验证码超时 (60s)",
+        "test_time": 68.97749781608582,
+        "steps": {
+          "authorize": "success",
+          "captcha": "success",
+          "email": "success",
+          "otp": "running"
+        },
+        "thread": "Platform-tavily-temp_m-image_",
+        "traceback": "Traceback (most recent call last):\n  File \"E:\\API获取工具\\auto-register-tools\\any-auto-register\\parallel_platform_test.py\", line 220, in test_platform_registration\n    otp = mailbox.wait_for_code(email_account, keyword=\"tavily\", timeout=60)\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"E:\\API获取工具\\auto-register-tools\\any-auto-register\\core\\base_mailbox.py\", line 102, in wait_for_code\n    return self._resolve_mailbox(account).wait_for_code(\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"E:\\API获取工具\\auto-register-tools\\any-auto-register\\core\\base_mailbox.py\", line 2369, in wait_for_code\n    raise TimeoutError(f\"GPTMail 等待验证码超时 ({timeout}s)\")\nTimeoutError: GPTMail 等待验证码超时 (60s)\n"
+      },
+      "cerebras-tempmail_api_free_api-image_captcha_solver_free_api": {
+        "platform": "cerebras",
+        "mailbox_provider": "tempmail_api_free_api",
+        "captcha_provider": "image_captcha_solver_free_api",
+        "status": "partial",
+        "email": "yfvbjjcw@guerrillamailblock.com",
+        "api_key": null,
+        "error": null,
+        "test_time": 3.8387129306793213,
+        "steps": {
+          "init": "success"
+        },
+        "thread": "Platform-cerebras-tempma-image_",
+        "note": "Cerebras流程需要进一步实现"
+      },
+      "cerebras-maildrop_cc_api-image_captcha_solver_free_api": {
+        "platform": "cerebras",
+        "mailbox_provider": "maildrop_cc_api",
+        "captcha_provider": "image_captcha_solver_free_api",
+        "status": "partial",
+        "email": "ohwoqurc@guerrillamailblock.com",
+        "api_key": null,
+        "error": null,
+        "test_time": 3.854417324066162,
+        "steps": {
+          "init": "success"
+        },
+        "thread": "Platform-cerebras-maildr-image_",
+        "note": "Cerebras流程需要进一步实现"
+      },
+      "cerebras-temp_mail_api_new-image_captcha_solver_free_api": {
+        "platform": "cerebras",
+        "mailbox_provider": "temp_mail_api_new",
+        "captcha_provider": "image_captcha_solver_free_api",
+        "status": "partial",
+        "email": "jfoster629@20260503.ccwu.cc",
+        "api_key": null,
+        "error": null,
+        "test_time": 1.473508358001709,
+        "steps": {
+          "init": "success"
+        },
+        "thread": "Platform-cerebras-temp_m-image_",
+        "note": "Cerebras流程需要进一步实现"
+      }
+    }
+  }
+}

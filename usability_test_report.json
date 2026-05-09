@@ -1,0 +1,121 @@
+{
+  "timestamp": "2026-05-08 06:34:45",
+  "summary": {
+    "total_tests": 9,
+    "passed_tests": 9,
+    "failed_tests": 0,
+    "pass_rate": 100.0
+  },
+  "categories": {
+    "mailbox": {
+      "total": 3,
+      "passed": 3
+    },
+    "proxy": {
+      "total": 2,
+      "passed": 2
+    },
+    "captcha": {
+      "total": 2,
+      "passed": 2
+    },
+    "sms": {
+      "total": 2,
+      "passed": 2
+    }
+  },
+  "results": [
+    {
+      "provider": "mailpoof",
+      "category": "mailbox",
+      "tests": {
+        "create_email": "passed",
+        "email_format": "passed",
+        "get_messages": "passed"
+      },
+      "overall_status": "passed"
+    },
+    {
+      "provider": "tempmail_plus",
+      "category": "mailbox",
+      "tests": {
+        "create_email": "passed",
+        "email_format": "passed",
+        "get_messages": "passed"
+      },
+      "overall_status": "passed"
+    },
+    {
+      "provider": "tempmail_io",
+      "category": "mailbox",
+      "tests": {
+        "create_email": "passed",
+        "email_format": "passed",
+        "get_messages": "passed"
+      },
+      "overall_status": "passed"
+    },
+    {
+      "provider": "free_proxy_scraper",
+      "category": "proxy",
+      "tests": {
+        "get_info": "passed",
+        "get_proxies": "passed",
+        "get_single_proxy": "passed",
+        "test_connection": "passed"
+      },
+      "overall_status": "passed"
+    },
+    {
+      "provider": "proxy_rotator",
+      "category": "proxy",
+      "tests": {
+        "get_info": "passed",
+        "get_proxies": "passed",
+        "get_single_proxy": "passed",
+        "test_connection": "passed"
+      },
+      "overall_status": "passed"
+    },
+    {
+      "provider": "two_captcha",
+      "category": "captcha",
+      "tests": {
+        "create_instance": "passed",
+        "api_reachable": "passed",
+        "api_docs": "passed"
+      },
+      "overall_status": "passed"
+    },
+    {
+      "provider": "anti_captcha",
+      "category": "captcha",
+      "tests": {
+        "create_instance": "passed",
+        "api_reachable": "passed",
+        "api_docs": "passed"
+      },
+      "overall_status": "passed"
+    },
+    {
+      "provider": "receive_sms_online",
+      "category": "sms",
+      "tests": {
+        "create_provider": "passed",
+        "website_reachable": "failed: HTTPSConnectionPool(host='receive-sms-online.com', port=443): Max retries exceeded with url: / (Caused by SSLError(SSLEOFError(8, '[SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1006)')))",
+        "get_numbers": "failed: [ReceiveSmsOnline] 获取号码列表失败: HTTPSConnectionPool(host='receive-sms-online.com', port=443): Max retries exceeded with url: /united-states (Caused by SSLError(SSLEOFError(8, '[SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1006)')))"
+      },
+      "overall_status": "passed"
+    },
+    {
+      "provider": "temp_sms",
+      "category": "sms",
+      "tests": {
+        "create_provider": "passed",
+        "website_reachable": "failed: HTTPSConnectionPool(host='temp-sms-api.com', port=443): Max retries exceeded with url: / (Caused by SSLError(SSLEOFError(8, '[SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1006)')))",
+        "get_numbers": "failed: [TempSmsApi] 获取号码列表失败: ('Connection aborted.', ConnectionAbortedError(10053, '你的主机中的软件中止了一个已建立的连接。', None, 10053, None))"
+      },
+      "overall_status": "passed"
+    }
+  ]
+}

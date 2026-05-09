@@ -1,0 +1,73 @@
+{
+  "proxy": "",
+  "browser_proxy": "",
+  "gptmail_api_base": "https://mail.chatgpt.org.uk",
+  "gptmail_api_key": "",
+  "any2api_url": "http://localhost:8000",
+  "any2api_password": "",
+  "api": {
+    "endpoint": "",
+    "token": "",
+    "pool": "basic"
+  },
+  "browser_settings": {
+    "headless": false,
+    "window_size": "1920,1080",
+    "timeout": 30,
+    "retry_count": 3
+  },
+  "email_settings": {
+    "timeout": 180,
+    "max_attempts": 5,
+    "retry_delay": 3,
+    "fallback_services": [
+      "gptmail",
+      "tempmail_lol",
+      "moemail",
+      "tempmail_web"
+    ]
+  },
+  "mailbox_providers": {
+    "gptmail": {
+      "api_base": "https://mail.chatgpt.org.uk",
+      "api_key": "",
+      "timeout": 60,
+      "priority": 1
+    },
+    "tempmail_lol": {
+      "api_base": "https://api.tempmail.lol",
+      "timeout": 60,
+      "priority": 2
+    },
+    "moemail": {
+      "api_base": "https://api.moemail.net",
+      "timeout": 60,
+      "priority": 3
+    },
+    "tempmail_web": {
+      "api_base": "https://temp-mail.org",
+      "timeout": 60,
+      "priority": 4
+    }
+  },
+  "platform_settings": {
+    "grok": {
+      "signup_url": "https://accounts.x.ai/sign-up?redirect=grok-com",
+      "max_retries": 3,
+      "turnstile_wait": 6
+    },
+    "cursor": {
+      "signup_url": "https://cursor.sh/register",
+      "max_retries": 3
+    },
+    "tavily": {
+      "signup_url": "https://tavily.com/register",
+      "max_retries": 3
+    }
+  },
+  "domain_quality": {
+    "cooldown_seconds": 1200,
+    "reject_threshold": 2,
+    "cache_limit": 80
+  }
+}

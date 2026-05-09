@@ -1,5 +1,5 @@
 const { app, BrowserWindow, dialog, shell } = require('electron')
-const { spawn } = require('child_process')
+const { spawn, execSync } = require('child_process')
 const path = require('path')
 const http = require('http')
 const { autoUpdater } = require('electron-updater')
@@ -8,38 +8,119 @@ const PORT = 8000
 const isDev = !app.isPackaged
 
 let backendProcess = null
+let lastBackendError = ''
 let mainWindow = null
 let splashWindow = null
 
-function getBackendPath() {
+function getBackendCommand() {
   if (isDev) {
-    return null // 开发模式：手动启动 uvicorn
+    const repoRoot = path.resolve(__dirname, '..')
+    const pythonExe = process.platform === 'win32'
+      ? path.join(repoRoot, '.venv', 'Scripts', 'python.exe')
+      : path.join(repoRoot, '.venv', 'bin', 'python3')
+
+    return {
+      command: pythonExe,
+      args: ['-m', 'uvicorn', 'main:app', '--host', '127.0.0.1', '--port', String(PORT)],
+      cwd: repoRoot,
+    }
   }
+
   // 生产模式：PyInstaller 打包的可执行文件放在 resources/backend/
   const ext = process.platform === 'win32' ? '.exe' : ''
-  return path.join(process.resourcesPath, 'backend', 'backend', `backend${ext}`)
+  return {
+    command: path.join(process.resourcesPath, 'backend', 'backend', `backend${ext}`),
+    args: [],
+    cwd: path.join(process.resourcesPath, 'backend', 'backend'),
+  }
+}
+
+function checkBackendHealth(timeout = 1500) {
+  return new Promise((resolve) => {
+    const req = http.get(`http://localhost:${PORT}/api/health`, (res) => {
+      res.resume()
+      resolve(res.statusCode < 500)
+    })
+    req.on('error', () => resolve(false))
+    req.setTimeout(timeout, () => {
+      req.destroy()
+      resolve(false)
+    })
+  })
+}
+
+function killExistingBackendByPort() {
+  try {
+    if (process.platform === 'win32') {
+      const output = execSync(`netstat -ano | findstr :${PORT}`, { stdio: ['ignore', 'pipe', 'ignore'] }).toString()
+      const pids = [...new Set(
+        output
+          .split(/\r?\n/)
+          .map((line) => line.trim())
+          .filter((line) => line && line.includes(`:${PORT}`) && (line.includes('LISTENING') || line.includes('ESTABLISHED') || line.includes('TIME_WAIT') || line.includes('FIN_WAIT')))
+          .map((line) => line.split(/\s+/).pop())
+          .filter((pid) => pid && pid !== '0')
+      )]
+      for (const pid of pids) {
+        try {
+          execSync(`taskkill /PID ${pid} /T /F`, { stdio: 'ignore' })
+          console.log(`[backend] 已清理旧后端 PID=${pid}`)
+        } catch (_) {}
+      }
+    }
+  } catch (_) {}
+}
+
+function stopBackend() {
+  if (backendProcess) {
+    if (process.platform === 'win32') {
+      try {
+        execSync(`taskkill /pid ${backendProcess.pid} /T /F`, { stdio: 'ignore' })
+      } catch (_) {
+        try {
+          backendProcess.kill()
+        } catch (_) {}
+      }
+    } else {
+      try {
+        backendProcess.kill()
+      } catch (_) {}
+    }
+  }
+  killExistingBackendByPort()
+  backendProcess = null
 }
 
 function startBackend() {
-  if (isDev) {
-    console.log('[dev] 请手动启动后端: cd .. && uvicorn main:app --port 8000')
-    return
-  }
+  const backend = getBackendCommand()
+  console.log('[backend] 启动新的后端:', backend.command, backend.args.join(' '))
 
-  const backendPath = getBackendPath()
-  console.log('[backend] 启动:', backendPath)
-
-  backendProcess = spawn(backendPath, [], {
-    cwd: path.join(process.resourcesPath, 'backend', 'backend'),
+  lastBackendError = ''
+  backendProcess = spawn(backend.command, backend.args, {
+    cwd: backend.cwd,
     env: { ...process.env, PORT: String(PORT) },
     stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
   })
 
   backendProcess.stdout.on('data', (d) => console.log('[backend]', d.toString().trim()))
-  backendProcess.stderr.on('data', (d) => console.error('[backend]', d.toString().trim()))
+  backendProcess.stderr.on('data', (d) => {
+    const msg = d.toString().trim()
+    if (msg) {
+      lastBackendError = msg
+      console.error('[backend]', msg)
+    }
+  })
+  backendProcess.on('error', (err) => {
+    lastBackendError = err.message
+    console.error('[backend] 启动失败:', err.message)
+  })
 
   backendProcess.on('exit', (code) => {
     console.warn('[backend] 进程退出，code:', code)
+    if (!lastBackendError) {
+      lastBackendError = `后端进程退出，代码: ${code}`
+    }
   })
 }
 
@@ -50,15 +131,15 @@ function waitForBackend(retries = 180, onProgress = null) {
 
     // Watch for backend process exit to fail fast
     if (backendProcess) {
-      backendProcess.on('exit', (code) => {
+      backendProcess.on('exit', () => {
         backendExited = true
       })
     }
 
     const attempt = (n) => {
       // If backend process already exited, don't keep retrying
-      if (backendExited) {
-        reject(new Error('后端进程已退出，请检查日志'))
+      if (backendProcess && backendExited) {
+        reject(new Error(lastBackendError || '后端进程已退出，请检查日志'))
         return
       }
 
@@ -66,13 +147,10 @@ function waitForBackend(retries = 180, onProgress = null) {
         onProgress(total - n, total)
       }
 
-      http.get(`http://localhost:${PORT}/api/health`, (res) => {
-        if (res.statusCode < 500) resolve()
+      checkBackendHealth().then((ok) => {
+        if (ok) resolve()
         else if (n > 0) setTimeout(() => attempt(n - 1), 1000)
-        else reject(new Error('后端启动超时（180秒），请检查防火墙或端口占用'))
-      }).on('error', () => {
-        if (n > 0) setTimeout(() => attempt(n - 1), 1000)
-        else reject(new Error('后端启动超时（180秒），请检查防火墙或端口占用'))
+        else reject(new Error(lastBackendError || '后端启动超时（180秒），请检查防火墙或端口占用'))
       })
     }
     attempt(retries)
@@ -155,6 +233,13 @@ function createWindow() {
 
 app.whenReady().then(async () => {
   createSplash()
+
+  const backendAlreadyRunning = await checkBackendHealth()
+  if (backendAlreadyRunning) {
+    console.log('[backend] 检测到旧后端仍在运行，先清理再启动新的后端')
+    killExistingBackendByPort()
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+  }
   startBackend()
 
   try {
@@ -215,22 +300,14 @@ app.whenReady().then(async () => {
 })
 
 app.on('window-all-closed', () => {
+  stopBackend()
   if (process.platform !== 'darwin') app.quit()
 })
 
+app.on('before-quit', () => {
+  stopBackend()
+})
+
 app.on('will-quit', () => {
-  if (backendProcess) {
-    // On Windows, child_process.kill() doesn't kill the process tree.
-    // Use taskkill to ensure all child processes are terminated.
-    if (process.platform === 'win32') {
-      try {
-        require('child_process').execSync(`taskkill /pid ${backendProcess.pid} /T /F`, { stdio: 'ignore' })
-      } catch (_) {
-        backendProcess.kill()
-      }
-    } else {
-      backendProcess.kill()
-    }
-    backendProcess = null
-  }
+  stopBackend()
 })

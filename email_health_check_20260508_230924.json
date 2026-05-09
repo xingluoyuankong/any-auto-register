@@ -1,0 +1,252 @@
+{
+  "timestamp": "20260508_230924",
+  "summary": {
+    "total": 30,
+    "alive": 21,
+    "dead": 9
+  },
+  "alive_services": [
+    {
+      "provider": "onesecmail_api",
+      "class": "OneSecMailMailbox",
+      "alive": true,
+      "email": "d3245fi37j@wwjmp.com",
+      "time": 0.0,
+      "error": null
+    },
+    {
+      "provider": "catchmail_io_api",
+      "class": "CatchmailIoMailbox",
+      "alive": true,
+      "email": "oehi88wdugfj@catchmail.io",
+      "time": 0.0010056495666503906,
+      "error": null
+    },
+    {
+      "provider": "mailpoof_api",
+      "class": "MailPoofMailbox",
+      "alive": true,
+      "email": "i85ubg1ish@mailpoof.org",
+      "time": 0.0005033016204833984,
+      "error": null
+    },
+    {
+      "provider": "tempmail_org_api",
+      "class": "TempMailOrgMailbox",
+      "alive": true,
+      "email": "3f3hs4son1@wwjmp.com",
+      "time": 1.4767823219299316,
+      "error": null
+    },
+    {
+      "provider": "tempmail_api_free_api",
+      "class": "TempMailApiFreeProvider",
+      "alive": true,
+      "email": "ykm5gtaejd0z@mailinator.com",
+      "time": 1.4818198680877686,
+      "error": null
+    },
+    {
+      "provider": "temp_mail_api",
+      "class": "TempMailApiProvider",
+      "alive": true,
+      "email": "797y1fjfg8rw@tempmail.org",
+      "time": 1.8316597938537598,
+      "error": null
+    },
+    {
+      "provider": "tempmail_so_api",
+      "class": "TempMailSoMailbox",
+      "alive": true,
+      "email": "li38utm91m@tempmail.so",
+      "time": 2.4884231090545654,
+      "error": null
+    },
+    {
+      "provider": "tempmail_io_api",
+      "class": "TempMailIoMailbox",
+      "alive": true,
+      "email": "bzsnhw8pdglv@temp-mail.org",
+      "time": 2.492577075958252,
+      "error": null
+    },
+    {
+      "provider": "gptmail_api",
+      "class": "GptMailMailbox",
+      "alive": true,
+      "email": "ebaxter969@dohoanganh.site",
+      "time": 2.6488046646118164,
+      "error": null
+    },
+    {
+      "provider": "ten_minute_mail_free_api",
+      "class": "TenMinuteMailFreeProvider",
+      "alive": true,
+      "email": "5t6kds637zq1@10minutemail.xyz",
+      "time": 2.7299933433532715,
+      "error": null
+    },
+    {
+      "provider": "maildrop_cc_api",
+      "class": "MaildropCcProvider",
+      "alive": true,
+      "email": "ngvcn9plie@tempmail.org",
+      "time": 3.1717779636383057,
+      "error": null
+    },
+    {
+      "provider": "guerrilla_mail_free_api",
+      "class": "GuerrillaMailFreeProvider",
+      "alive": true,
+      "email": "memxfcn269ev@guerrillamail.com",
+      "time": 3.176419973373413,
+      "error": null
+    },
+    {
+      "provider": "guerrillamail_api",
+      "class": "GuerrillaMailbox",
+      "alive": true,
+      "email": "hbdmddpc@guerrillamailblock.com",
+      "time": 3.2864902019500732,
+      "error": null
+    },
+    {
+      "provider": "tempmail_plus_api",
+      "class": "TempMailPlusMailbox",
+      "alive": true,
+      "email": "g9jrx55i9kx7@tmpmail.org",
+      "time": 3.3292853832244873,
+      "error": null
+    },
+    {
+      "provider": "guerrilla_mail_api",
+      "class": "GuerrillaMailMailbox",
+      "alive": true,
+      "email": "0s0em3jpyf@sharklasers.com",
+      "time": 3.397792339324951,
+      "error": null
+    },
+    {
+      "provider": "fakemail_net_api",
+      "class": "FakeMailNetMailbox",
+      "alive": true,
+      "email": "oj55zpv5vc@fakemail.net",
+      "time": 3.4156627655029297,
+      "error": null
+    },
+    {
+      "provider": "mailtm_api",
+      "class": "MailTmMailbox",
+      "alive": true,
+      "email": "temp_1778252947@wshu.net",
+      "time": 3.4979774951934814,
+      "error": null
+    },
+    {
+      "provider": "nada_email_api",
+      "class": "NadaEmailMailbox",
+      "alive": true,
+      "email": "hxmxyrq7f4da@tmpmail.org",
+      "time": 3.6302988529205322,
+      "error": null
+    },
+    {
+      "provider": "tempmail_lol_api",
+      "class": "TempMailLolMailbox",
+      "alive": true,
+      "email": "lipinski7dee15@fq.shopsprint.org",
+      "time": 3.732916831970215,
+      "error": null
+    },
+    {
+      "provider": "linshigmail_api",
+      "class": "LinshiGmailMailbox",
+      "alive": true,
+      "email": "n.j.d.i.ig.xgkc.fvj.gf.kg.f.f@gmail.com",
+      "time": 5.066888332366943,
+      "error": null
+    },
+    {
+      "provider": "tempmail_web_api",
+      "class": "TempMailWebMailbox",
+      "alive": true,
+      "email": "catopil476@ellbit.com",
+      "time": 18.900307655334473,
+      "error": null
+    }
+  ],
+  "dead_services": [
+    {
+      "provider": "freemail_api",
+      "class": "FreemailMailbox",
+      "alive": false,
+      "email": null,
+      "time": 0.0,
+      "error": "FreemailMailbox.__init__() missing 1 required positional argument: 'api_url'"
+    },
+    {
+      "provider": "moemail_api",
+      "class": "MoeMailMailbox",
+      "alive": false,
+      "email": null,
+      "time": 0.0,
+      "error": "MoeMail API URL 无效: ''"
+    },
+    {
+      "provider": "local_ms_pool",
+      "class": "LocalMicrosoftMailboxPool",
+      "alive": false,
+      "email": null,
+      "time": 0.0,
+      "error": "本地微软邮箱池为空，请粘贴心蓝通用格式或配置文件路径"
+    },
+    {
+      "provider": "cfworker_admin_api",
+      "class": "CFWorkerMailbox",
+      "alive": false,
+      "email": null,
+      "time": 0.0005059242248535156,
+      "error": "CFWorkerMailbox.__init__() missing 1 required positional argument: 'api_url'"
+    },
+    {
+      "provider": "aitre_api",
+      "class": "AitreMailbox",
+      "alive": false,
+      "email": null,
+      "time": 0.0,
+      "error": "AitreMailbox.__init__() missing 1 required positional argument: 'email'"
+    },
+    {
+      "provider": "laoudo_api",
+      "class": "LaoudoMailbox",
+      "alive": false,
+      "email": null,
+      "time": 0.0,
+      "error": "LaoudoMailbox.__init__() missing 3 required positional arguments: 'auth_token', 'email', and 'accoun"
+    },
+    {
+      "provider": "duckmail_api",
+      "class": "DuckMailMailbox",
+      "alive": false,
+      "email": null,
+      "time": 0.013664007186889648,
+      "error": "Invalid URL '/api/mail?endpoint=%2Faccounts': No scheme supplied. Perhaps you meant https:///api/mai"
+    },
+    {
+      "provider": "ddg_email",
+      "class": "DDGEmailMailbox",
+      "alive": false,
+      "email": null,
+      "time": 1.2266430854797363,
+      "error": "401 Client Error: Unauthorized for url: https://quack.duckduckgo.com/api/email/addresses"
+    },
+    {
+      "provider": "dropmail_me_api",
+      "class": "DropMailMeMailbox",
+      "alive": false,
+      "email": null,
+      "time": 2.955453395843506,
+      "error": "405 Client Error: Method Not Allowed for url: https://dropmail.me/api/graphql"
+    }
+  ]
+}

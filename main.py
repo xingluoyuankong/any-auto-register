@@ -1,6 +1,55 @@
 import os
 import sys
+import platform
+import shutil
+from pathlib import Path
 from contextlib import asynccontextmanager
+
+# ── 修复 Git Bash / WSL 环境下 platform.machine() 返回空字符串的问题 ──
+# camoufox 依赖 platform.machine() 判断架构，在某些 shell 环境中会返回 ""
+# 这里通过 PROCESSOR_ARCHITECTURE 环境变量兜底修复
+if not platform.machine():
+    _proc_arch = os.environ.get("PROCESSOR_ARCHITECTURE", "").upper()
+    _arch_map = {"AMD64": "AMD64", "X86": "X86", "ARM64": "ARM64", "IA64": "AMD64"}
+    _fixed_arch = _arch_map.get(_proc_arch, "AMD64")  # 默认 AMD64
+    os.environ.setdefault("PROCESSOR_ARCHITECTURE", _fixed_arch)
+    # 猴子补丁修复 platform.machine
+    _original_machine = platform.machine
+    platform.machine = lambda: _fixed_arch
+
+# ── 修复 NODE_OPTIONS 污染问题 ──
+# Clash/某些代理软件会注入 NODE_OPTIONS=--use-system-ca
+# Playwright 的 Node.js 不支持此参数，会导致 Camoufox/Playwright 启动失败
+# 错误表现：'Camoufox' object has no attribute '_playwright'
+_node_options = os.environ.get("NODE_OPTIONS", "")
+if "--use-system-ca" in _node_options:
+    _cleaned = " ".join(
+        opt for opt in _node_options.split()
+        if opt != "--use-system-ca"
+    ).strip()
+    if _cleaned:
+        os.environ["NODE_OPTIONS"] = _cleaned
+    else:
+        del os.environ["NODE_OPTIONS"]
+
+# ── 修复 curl_cffi 在 Windows + 非 ASCII 项目路径下读取 certifi cacert.pem 失败的问题 ──
+# 现象：curl: (77) error setting certificate verify locations
+# 根因通常是虚拟环境位于中文目录，libcurl 对 CAfile 路径兼容性较差。
+# 方案：把 certifi 根证书复制到 ASCII 路径，再统一指向该路径。
+try:
+    import certifi
+
+    _source_ca = Path(certifi.where())
+    _ascii_ca = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local")) / "any-auto-register" / "certs" / "cacert.pem"
+    _ascii_ca.parent.mkdir(parents=True, exist_ok=True)
+    if (not _ascii_ca.exists()) or _ascii_ca.stat().st_size != _source_ca.stat().st_size:
+        shutil.copyfile(_source_ca, _ascii_ca)
+    _ascii_ca_str = str(_ascii_ca)
+    os.environ["SSL_CERT_FILE"] = _ascii_ca_str
+    os.environ["REQUESTS_CA_BUNDLE"] = _ascii_ca_str
+    os.environ["CURL_CA_BUNDLE"] = _ascii_ca_str
+except Exception as _ca_exc:
+    print(f"[WARN] 初始化 ASCII 证书路径失败: {_ca_exc}")
 
 # 把 stdout/stderr 强制成 utf-8（Windows 中文版默认是 gbk，碰到 ✗ ✓ 等
 # 非 GBK 字符会抛 UnicodeEncodeError 让进程崩溃）。errors="replace" 双保险，
@@ -142,4 +191,5 @@ if __name__ == "__main__":
         solver_main()
         sys.exit(0)
 
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    port = int(os.environ.get("PORT", "8000"))
+    uvicorn.run(app, host="0.0.0.0", port=port)

@@ -1,0 +1,11 @@
+{
+  "success": false,
+  "email": "gxkgdvzu@guerrillamailblock.com",
+  "password": null,
+  "token": null,
+  "error": "所有方法都失败",
+  "steps": {
+    "email_created": true
+  },
+  "successful_methods": []
+}

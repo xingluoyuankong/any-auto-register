@@ -1,0 +1,8 @@
+{
+  "success": false,
+  "email": null,
+  "password": null,
+  "token": null,
+  "error": "超强绕过会话创建失败",
+  "steps": {}
+}

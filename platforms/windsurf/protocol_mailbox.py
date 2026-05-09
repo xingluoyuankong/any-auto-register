@@ -46,6 +46,11 @@ class WindsurfProtocolMailboxWorker:
         session_token = auth["session_token"]
         account_id = auth.get("account_id", "")
         org_id = auth.get("org_id", "")
+        self.log(
+            "[WindsurfDiag][protocol_mailbox][auth_bundle] "
+            f"session_present={bool(session_token)} account_id_present={bool(account_id)} "
+            f"org_id_present={bool(org_id)} auth1_present={bool(auth.get('auth_token', ''))}"
+        )
         state = self.client.load_account_state(
             session_token=session_token,
             account_id=account_id,

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Callable, Optional
 
-from platforms.grok.core import GrokRegister, _rand_name, _rand_password
+from platforms.grok.core_fixed import GrokRegisterFixed, _rand_name, _rand_password
 
 
 class GrokProtocolMailboxWorker:
@@ -14,7 +14,7 @@ class GrokProtocolMailboxWorker:
         proxy: str | None = None,
         log_fn: Callable[[str], None] = print,
     ):
-        self.client = GrokRegister(captcha_solver=captcha_solver, proxy=proxy, log_fn=log_fn)
+        self.client = GrokRegisterFixed(captcha_solver=captcha_solver, proxy=proxy, log_fn=log_fn)
         self.log = log_fn
 
     def run(
@@ -28,12 +28,14 @@ class GrokProtocolMailboxWorker:
         given_name = _rand_name()
         family_name = _rand_name()
 
-        self.client.step1_send_otp(email)
+        if not self.client.step1_send_otp_fixed(email):
+            raise RuntimeError("OTP发送失败")
         code = otp_callback() if otp_callback else input("验证码: ")
         if not code:
             raise RuntimeError("未获取到验证码")
 
-        self.client.step2_verify_otp(email, code)
+        if not self.client.step2_verify_otp_fixed(email, code):
+            raise RuntimeError("OTP验证失败")
         signup_body = self.client.step3_signup(email, use_password, code, given_name, family_name)
         self.client.step4_set_cookies(signup_body)
 

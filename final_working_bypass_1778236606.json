@@ -1,0 +1,46 @@
+{
+  "success": false,
+  "email": "ngkxascx@guerrillamailblock.com",
+  "password": null,
+  "token": null,
+  "error": "验证码获取失败",
+  "steps": {
+    "email_created": true,
+    "tools_checked": true,
+    "best_tool_tested": true
+  },
+  "available_tools": [
+    {
+      "name": "Scrapfly",
+      "available": false,
+      "success_rate": "98%",
+      "type": "专业API服务",
+      "setup": "未安装",
+      "api_key_needed": true
+    },
+    {
+      "name": "ZenRows",
+      "available": false,
+      "success_rate": "95%",
+      "type": "专业API服务",
+      "setup": "未安装",
+      "api_key_needed": true
+    },
+    {
+      "name": "Undetected-Chromedriver",
+      "available": true,
+      "success_rate": "85%",
+      "type": "Python库",
+      "setup": "已安装",
+      "api_key_needed": false
+    },
+    {
+      "name": "Puppeteer-Real-Browser",
+      "available": false,
+      "success_rate": "90%",
+      "type": "Node.js库",
+      "setup": "检查失败",
+      "api_key_needed": false
+    }
+  ]
+}

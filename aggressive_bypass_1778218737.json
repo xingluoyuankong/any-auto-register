@@ -1,0 +1,9 @@
+{
+  "success": false,
+  "email": null,
+  "password": null,
+  "token": null,
+  "error": "所有激进策略都失败了",
+  "steps": {},
+  "bypass_strategy": null
+}

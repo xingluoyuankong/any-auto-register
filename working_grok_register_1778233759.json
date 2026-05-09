@@ -1,0 +1,12 @@
+{
+  "success": false,
+  "email": null,
+  "password": null,
+  "token": null,
+  "error": "邮箱创建失败",
+  "steps": {
+    "flaresolverr_connected": true,
+    "session_created": true,
+    "signup_accessed": true
+  }
+}

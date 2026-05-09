@@ -1,0 +1,15 @@
+{
+  "start_time": "2026-05-08T07:31:56.278430",
+  "end_time": "2026-05-08T07:32:00.920198",
+  "results": {
+    "tavily": {
+      "status": "error",
+      "error": "Tavily注册异常: name 'ImageCaptchaSolverFreeProvider' is not defined",
+      "traceback": "Traceback (most recent call last):\n  File \"E:\\API获取工具\\auto-register-tools\\any-auto-register\\test_platform_registration.py\", line 46, in test_tavily\n    captcha_solver = create_captcha_solver(\"image_captcha_solver_free_api\", {})\n                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"E:\\API获取工具\\auto-register-tools\\any-auto-register\\core\\base_captcha.py\", line 112, in create_captcha_solver\n    return ImageCaptchaSolverFreeProvider(proxy=proxy)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nNameError: name 'ImageCaptchaSolverFreeProvider' is not defined\n"
+    },
+    "cerebras": {
+      "status": "error",
+      "error": "Cerebras注册异常: name 'ImageCaptchaSolverFreeProvider' is not defined"
+    }
+  }
+}

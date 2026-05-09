@@ -1,0 +1,13 @@
+{
+  "success": false,
+  "email": "54jawqvy@gmail.com",
+  "password": null,
+  "token": null,
+  "error": "OTP发送失败",
+  "steps": {
+    "flaresolverr_connected": true,
+    "flaresolverr_session_created": true,
+    "signup_page_accessed": true,
+    "email_created": true
+  }
+}

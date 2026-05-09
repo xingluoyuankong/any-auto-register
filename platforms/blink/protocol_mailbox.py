@@ -8,10 +8,12 @@ from platforms.blink.core import BLINK_BASE, BLINK_PRICE_IDS, BlinkRegister, sum
 
 
 class BlinkProtocolMailboxWorker:
-    def __init__(self, *, proxy: str | None = None, log_fn: Callable[[str], None] = print):
+    def __init__(self, *, proxy: str | None = None, log_fn: Callable[[str], None] = print, use_browser: bool = True):
+        self.proxy = proxy
+        self.log = log_fn
+        self.use_browser = use_browser
         self.client = BlinkRegister(proxy=proxy)
         self.client._log = log_fn
-        self.log = log_fn
 
     def run(
         self,
@@ -21,6 +23,36 @@ class BlinkProtocolMailboxWorker:
     ) -> dict:
         """完整注册流程，返回持久化所需的 Blink 账号字段。"""
         # Step 1: 触发魔法链接邮件
+        if self.use_browser:
+            # 优先使用浏览器方案绕过 bot 检测
+            try:
+                from platforms.blink.browser_register import BlinkBrowserProtocolWorker
+                self.log("使用浏览器方案发送魔法链接...")
+                browser_worker = BlinkBrowserProtocolWorker(proxy=self.proxy, log_fn=self.log)
+                browser_result = browser_worker.run(email=email, link_callback=link_callback)
+
+                if browser_result.get("success"):
+                    # 浏览器方案成功，提取 tokens 并继续后续步骤
+                    self.log("浏览器方案成功，继续后续流程...")
+                    tokens = browser_result.get("tokens", {})
+                    # 注意：浏览器方案可能无法获取完整的认证流程
+                    # 这里需要后续从 tokens 中提取信息完成注册
+                    # 暂时返回基本结果
+                    return {
+                        "success": True,
+                        "email": email,
+                        "browser_mode": True,
+                        "tokens": tokens,
+                        "warning": "浏览器方案成功，但可能需要手动完成后续步骤",
+                    }
+                else:
+                    self.log(f"浏览器方案失败: {browser_result.get('error')}")
+                    self.log("降级到 API 方案...")
+            except Exception as e:
+                self.log(f"浏览器方案不可用: {e}")
+                self.log("降级到 API 方案...")
+
+        # 降级到 API 方案
         ok = self.client.step1_send_magic_link(email)
         if not ok:
             raise RuntimeError("发送魔法链接失败")

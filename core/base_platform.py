@@ -193,10 +193,18 @@ class BasePlatform(ABC):
         """
         Execute platform-specific action, return {"ok": bool, "data": any, "error": str}
         """
+        legacy_action_aliases = {
+            "generate_trial_link": "generate_link",
+            "payment_link": "generate_link",
+            "generate_trial_link_browser": "generate_link_browser",
+            "payment_link_browser": "generate_link_browser",
+        }
+        resolved_action_id = legacy_action_aliases.get(action_id, action_id)
+
         # Try to handle as standard capability first
-        if action_id in self.capabilities:
-            return self._handle_capability(action_id, account, params)
-        
+        if resolved_action_id in self.capabilities:
+            return self._handle_capability(resolved_action_id, account, params)
+
         # Fallback to platform-specific implementation
         raise NotImplementedError(f"Platform {self.name} does not support action: {action_id}")
     
@@ -211,6 +219,8 @@ class BasePlatform(ABC):
                 return self._handle_generate_link(account, params)
             elif capability_id == "switch_desktop":
                 return self._handle_switch_desktop(account, params)
+            elif capability_id == "visual_switch_desktop":
+                return self._handle_visual_switch_desktop(account, params)
             elif capability_id == "upload_cpa":
                 return self._handle_upload_cpa(account, params)
             elif capability_id == "upload_tm":
@@ -262,6 +272,10 @@ class BasePlatform(ABC):
     def _handle_switch_desktop(self, account: Account, params: dict) -> dict:
         """Default switch_desktop handler - platform should override."""
         raise NotImplementedError(f"Desktop switch not implemented for {self.display_name}")
+    
+    def _handle_visual_switch_desktop(self, account: Account, params: dict) -> dict:
+        """Default visual_switch_desktop handler - platform should override."""
+        raise NotImplementedError(f"Visual desktop switch not implemented for {self.display_name}")
     
     def _handle_upload_cpa(self, account: Account, params: dict) -> dict:
         """Default upload_cpa handler - platform should override."""

@@ -1,0 +1,96 @@
+{
+  "total_registrations": 4,
+  "successful_registrations": 0,
+  "success_rate": 0.0,
+  "email_success": {
+    "guerrillamail_api": {
+      "total": 2,
+      "success": 0
+    },
+    "gptmail_api": {
+      "total": 2,
+      "success": 0
+    }
+  },
+  "captcha_success": {
+    "yescaptcha": {
+      "total": 2,
+      "success": 0
+    },
+    "custom_turnstile": {
+      "total": 2,
+      "success": 0
+    }
+  },
+  "fingerprint_success": {
+    "chrome_136": {
+      "total": 4,
+      "success": 0
+    }
+  },
+  "best_config": null,
+  "all_results": [
+    {
+      "config": "guerrillamail_api+yescaptcha+chrome_136",
+      "success": false,
+      "email": "ungxslwt@guerrillamailblock.com",
+      "password": null,
+      "token": null,
+      "cookies": {},
+      "error": "验证码获取失败",
+      "steps": {
+        "session_initialized": true,
+        "email_created": true,
+        "otp_sent": true
+      },
+      "execution_time": 9.617708444595337,
+      "thread_id": 0
+    },
+    {
+      "config": "gptmail_api+yescaptcha+chrome_136",
+      "success": false,
+      "email": "eporter197@education.nyc.mn",
+      "password": null,
+      "token": null,
+      "cookies": {},
+      "error": "OTP发送失败",
+      "steps": {
+        "session_initialized": true,
+        "email_created": true
+      },
+      "execution_time": 10.636574745178223,
+      "thread_id": 1
+    },
+    {
+      "config": "guerrillamail_api+custom_turnstile+chrome_136",
+      "success": false,
+      "email": "gqhkevgy@guerrillamailblock.com",
+      "password": null,
+      "token": null,
+      "cookies": {},
+      "error": "验证码获取失败",
+      "steps": {
+        "session_initialized": true,
+        "email_created": true,
+        "otp_sent": true
+      },
+      "execution_time": 9.336483716964722,
+      "thread_id": 2
+    },
+    {
+      "config": "gptmail_api+custom_turnstile+chrome_136",
+      "success": false,
+      "email": "cdouglas932@bsjlenc.shop",
+      "password": null,
+      "token": null,
+      "cookies": {},
+      "error": "OTP发送失败",
+      "steps": {
+        "session_initialized": true,
+        "email_created": true
+      },
+      "execution_time": 10.104336261749268,
+      "thread_id": 3
+    }
+  ]
+}

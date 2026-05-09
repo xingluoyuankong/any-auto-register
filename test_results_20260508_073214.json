@@ -1,0 +1,15 @@
+{
+  "start_time": "2026-05-08T07:32:14.978113",
+  "end_time": "2026-05-08T07:34:33.079135",
+  "results": {
+    "tavily": {
+      "status": "error",
+      "error": "Tavily注册异常: GPTMail 等待验证码超时 (120s)",
+      "traceback": "Traceback (most recent call last):\n  File \"E:\\API获取工具\\auto-register-tools\\any-auto-register\\test_platform_registration.py\", line 80, in test_tavily\n    otp = mailbox.wait_for_code(email_account, keyword=\"tavily\", timeout=120)\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"E:\\API获取工具\\auto-register-tools\\any-auto-register\\core\\base_mailbox.py\", line 102, in wait_for_code\n    return self._resolve_mailbox(account).wait_for_code(\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"E:\\API获取工具\\auto-register-tools\\any-auto-register\\core\\base_mailbox.py\", line 2369, in wait_for_code\n    raise TimeoutError(f\"GPTMail 等待验证码超时 ({timeout}s)\")\nTimeoutError: GPTMail 等待验证码超时 (120s)\n"
+    },
+    "cerebras": {
+      "status": "error",
+      "error": "Cerebras注册异常: CerebrasRegister.__init__() takes 1 positional argument but 4 were given"
+    }
+  }
+}

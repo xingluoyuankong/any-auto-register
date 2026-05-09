@@ -1022,7 +1022,8 @@ function ActionMenu({
 
   useEffect(() => {
     let active = true
-    loadPlatformActions(acc.platform)
+    // 强制刷新，不使用缓存
+    loadPlatformActions(acc.platform, { force: true })
       .then((items) => {
         if (active) setActions(items)
       })
@@ -1175,6 +1176,18 @@ function ActionMenu({
                   {running === a.id ? '执行中...' : a.label}
                 </button>
               ))}
+              {/* 硬编码：可视切换到桌面应用 */}
+              {acc.platform === 'cursor' && (
+                <button
+                  onClick={() => {
+                    setOpen(false)
+                    runAction({ id: 'visual_switch_desktop', label: '可视切换到桌面应用', sync: true }, {})
+                  }}
+                  disabled={!!running}
+                  className="w-full px-3 py-2 text-left text-xs text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-50">
+                  {running === 'visual_switch_desktop' ? '执行中...' : '可视切换到桌面应用'}
+                </button>
+              )}
               <div className="my-1 border-t border-[var(--border)]/70" />
               <button
                 onClick={() => {

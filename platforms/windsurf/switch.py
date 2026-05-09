@@ -139,7 +139,13 @@ def _clear_old_auth_keys(db_path: str):
         logger.warning(f"清除旧 auth key 失败（非致命）: {e}")
 
 
-def _get_one_time_auth_token(session_token: str, proxy: str | None = None) -> str:
+def _get_one_time_auth_token(
+    session_token: str,
+    proxy: str | None = None,
+    *,
+    account_id: str = "",
+    org_id: str = "",
+) -> str:
     """用 session_token 调 GetOneTimeAuthToken 获取一次性认证 token"""
     from platforms.windsurf.core import WindsurfClient, _field_string
 
@@ -148,7 +154,13 @@ def _get_one_time_auth_token(session_token: str, proxy: str | None = None) -> st
         api_key = f"devin-session-token${session_token}"
 
     client = WindsurfClient(proxy=proxy, log_fn=lambda x: None)
-    raw = client._proto_post("GetOneTimeAuthToken", _field_string(1, api_key))
+    raw = client._proto_post(
+        "GetOneTimeAuthToken",
+        _field_string(1, api_key),
+        session_token=session_token,
+        account_id=account_id,
+        org_id=org_id,
+    )
     # protobuf field 1 (wire type 2): tag=0x0a, next byte=length, then string
     if len(raw) < 3 or raw[0] != 0x0A:
         raise RuntimeError(f"GetOneTimeAuthToken 返回格式异常: {raw[:20].hex()}")
@@ -180,6 +192,8 @@ def switch_windsurf_account(
     *,
     session_token: str,
     proxy: str | None = None,
+    account_id: str = "",
+    org_id: str = "",
 ) -> Tuple[bool, str]:
     """
     切换 Windsurf 桌面应用账号（纯协议，无需浏览器）
@@ -195,7 +209,12 @@ def switch_windsurf_account(
         return False, "缺少 session_token，无法切换"
 
     try:
-        ott = _get_one_time_auth_token(session_token, proxy=proxy)
+        ott = _get_one_time_auth_token(
+            session_token,
+            proxy=proxy,
+            account_id=account_id,
+            org_id=org_id,
+        )
         logger.info(f"获取 OTT 成功: {ott[:20]}...")
 
         if not _open_deep_link(ott):

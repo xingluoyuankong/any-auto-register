@@ -1,0 +1,114 @@
+{
+  "timestamp": "2026-05-08T08:11:39.122788",
+  "results": {
+    "cerebras": {
+      "main_url": "https://cloud.cerebras.ai",
+      "main_status": 200,
+      "registration_results": [
+        {
+          "url": "https://cloud.cerebras.ai/signup",
+          "status": 404
+        },
+        {
+          "url": "https://cloud.cerebras.ai/register",
+          "status": 404
+        },
+        {
+          "url": "https://cloud.cerebras.ai/auth/signup",
+          "status": 404
+        }
+      ],
+      "available": false
+    },
+    "tavily": {
+      "main_url": "https://app.tavily.com",
+      "main_status": 200,
+      "registration_results": [
+        {
+          "url": "https://app.tavily.com/signup",
+          "status": 404
+        },
+        {
+          "url": "https://app.tavily.com/register",
+          "status": 404
+        },
+        {
+          "url": "https://app.tavily.com/auth/signup",
+          "status": 404
+        }
+      ],
+      "available": false
+    },
+    "grok": {
+      "main_url": "https://grok.x.ai",
+      "main_status": 403,
+      "registration_results": [
+        {
+          "url": "https://grok.x.ai/signup",
+          "status": 403
+        },
+        {
+          "url": "https://grok.x.ai/register",
+          "status": 403
+        }
+      ],
+      "available": false
+    },
+    "chatgpt": {
+      "main_url": "https://chat.openai.com",
+      "main_status": 403,
+      "registration_results": [
+        {
+          "url": "https://chat.openai.com/auth/signup",
+          "status": 403
+        },
+        {
+          "url": "https://chat.openai.com/signup",
+          "status": 403
+        }
+      ],
+      "available": false
+    },
+    "cursor": {
+      "main_url": "https://cursor.sh",
+      "main_status": 200,
+      "registration_results": [
+        {
+          "url": "https://cursor.sh/signup",
+          "status": 403
+        },
+        {
+          "url": "https://cursor.sh/register",
+          "status": 404
+        }
+      ],
+      "available": true
+    },
+    "windsurf": {
+      "main_url": "https://windsurf.ai",
+      "main_status": 200,
+      "registration_results": [
+        {
+          "url": "https://windsurf.ai/signup",
+          "status": 200
+        },
+        {
+          "url": "https://windsurf.ai/register",
+          "status": 200
+        }
+      ],
+      "available": true
+    }
+  },
+  "available_platforms": [
+    "cursor",
+    "windsurf"
+  ],
+  "unavailable_platforms": [
+    "cerebras",
+    "tavily",
+    "grok",
+    "chatgpt"
+  ],
+  "system_error_platforms": []
+}

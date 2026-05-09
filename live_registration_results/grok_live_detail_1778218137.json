@@ -1,0 +1,348 @@
+{
+  "total_registrations": 17,
+  "successful_registrations": 0,
+  "success_rate": 0.0,
+  "email_success": {
+    "custom_domains": {
+      "total": 2,
+      "success": 0
+    },
+    "guerrillamail_api": {
+      "total": 12,
+      "success": 0
+    },
+    "gptmail_api": {
+      "total": 3,
+      "success": 0
+    }
+  },
+  "captcha_success": {
+    "yescaptcha": {
+      "total": 11,
+      "success": 0
+    },
+    "2captcha": {
+      "total": 2,
+      "success": 0
+    },
+    "anticaptcha": {
+      "total": 2,
+      "success": 0
+    },
+    "custom_turnstile": {
+      "total": 2,
+      "success": 0
+    }
+  },
+  "sms_success": {
+    "email_polling": {
+      "total": 12,
+      "success": 0
+    },
+    "api_integration": {
+      "total": 3,
+      "success": 0
+    },
+    "manual_input": {
+      "total": 2,
+      "success": 0
+    }
+  },
+  "fingerprint_success": {
+    "chrome_136": {
+      "total": 14,
+      "success": 0
+    },
+    "chrome_133": {
+      "total": 3,
+      "success": 0
+    }
+  },
+  "best_config": null,
+  "all_results": [
+    {
+      "config": "custom_domains+yescaptcha+self.sms_service+chrome_136",
+      "success": false,
+      "email": "bx9r2v0g@126.com",
+      "password": null,
+      "token": null,
+      "cookies": {},
+      "error": "验证码获取失败",
+      "steps": {
+        "session_initialized": true,
+        "email_created": true,
+        "otp_sent": true
+      },
+      "execution_time": 7.569435119628906,
+      "thread_id": 2
+    },
+    {
+      "config": "guerrillamail_api+2captcha+self.sms_service+chrome_136",
+      "success": false,
+      "email": "slpqrdpl@guerrillamailblock.com",
+      "password": null,
+      "token": null,
+      "cookies": {},
+      "error": "OTP验证失败",
+      "steps": {
+        "session_initialized": true,
+        "email_created": true,
+        "otp_sent": true,
+        "code_obtained": true
+      },
+      "execution_time": 10.854456901550293,
+      "thread_id": 4
+    },
+    {
+      "config": "guerrillamail_api+yescaptcha+self.sms_service+chrome_136",
+      "success": false,
+      "email": "zbkcpeta@guerrillamailblock.com",
+      "password": null,
+      "token": null,
+      "cookies": {},
+      "error": "OTP验证失败",
+      "steps": {
+        "session_initialized": true,
+        "email_created": true,
+        "otp_sent": true,
+        "code_obtained": true
+      },
+      "execution_time": 10.995990514755249,
+      "thread_id": 0
+    },
+    {
+      "config": "gptmail_api+yescaptcha+self.sms_service+chrome_136",
+      "success": false,
+      "email": "mcoleman316@botasky.eu.cc",
+      "password": null,
+      "token": null,
+      "cookies": {},
+      "error": "OTP验证失败",
+      "steps": {
+        "session_initialized": true,
+        "email_created": true,
+        "otp_sent": true,
+        "code_obtained": true
+      },
+      "execution_time": 11.328914165496826,
+      "thread_id": 1
+    },
+    {
+      "config": "guerrillamail_api+yescaptcha+self.sms_service+chrome_136",
+      "success": false,
+      "email": "zgaldvtc@guerrillamailblock.com",
+      "password": null,
+      "token": null,
+      "cookies": {},
+      "error": "OTP验证失败",
+      "steps": {
+        "session_initialized": true,
+        "email_created": true,
+        "otp_sent": true,
+        "code_obtained": true
+      },
+      "execution_time": 11.704702138900757,
+      "thread_id": 3
+    },
+    {
+      "config": "guerrillamail_api+anticaptcha+self.sms_service+chrome_136",
+      "success": false,
+      "email": "kgcxnwiv@guerrillamailblock.com",
+      "password": null,
+      "token": null,
+      "cookies": {},
+      "error": "OTP验证失败",
+      "steps": {
+        "session_initialized": true,
+        "email_created": true,
+        "otp_sent": true,
+        "code_obtained": true
+      },
+      "execution_time": 10.316892862319946,
+      "thread_id": 5
+    },
+    {
+      "config": "guerrillamail_api+yescaptcha+self.sms_service+chrome_136",
+      "success": false,
+      "email": "gyiipaph@guerrillamailblock.com",
+      "password": null,
+      "token": null,
+      "cookies": {},
+      "error": "OTP验证失败",
+      "steps": {
+        "session_initialized": true,
+        "email_created": true,
+        "otp_sent": true,
+        "code_obtained": true
+      },
+      "execution_time": 10.228504657745361,
+      "thread_id": 9
+    },
+    {
+      "config": "guerrillamail_api+yescaptcha+self.sms_service+chrome_136",
+      "success": false,
+      "email": "qxomkpgy@guerrillamailblock.com",
+      "password": null,
+      "token": null,
+      "cookies": {},
+      "error": "OTP验证失败",
+      "steps": {
+        "session_initialized": true,
+        "email_created": true,
+        "otp_sent": true,
+        "code_obtained": true
+      },
+      "execution_time": 10.852111577987671,
+      "thread_id": 8
+    },
+    {
+      "config": "guerrillamail_api+yescaptcha+self.sms_service+chrome_136",
+      "success": false,
+      "email": "qcalnwpg@guerrillamailblock.com",
+      "password": null,
+      "token": null,
+      "cookies": {},
+      "error": "OTP验证失败",
+      "steps": {
+        "session_initialized": true,
+        "email_created": true,
+        "otp_sent": true,
+        "code_obtained": true
+      },
+      "execution_time": 11.659481287002563,
+      "thread_id": 7
+    },
+    {
+      "config": "guerrillamail_api+custom_turnstile+self.sms_service+chrome_136",
+      "success": false,
+      "email": "zboipzpp@guerrillamailblock.com",
+      "password": null,
+      "token": null,
+      "cookies": {},
+      "error": "OTP验证失败",
+      "steps": {
+        "session_initialized": true,
+        "email_created": true,
+        "otp_sent": true,
+        "code_obtained": true
+      },
+      "execution_time": 12.237620115280151,
+      "thread_id": 6
+    },
+    {
+      "config": "guerrillamail_api+yescaptcha+self.sms_service+chrome_136",
+      "success": false,
+      "email": "gzuyojhx@guerrillamailblock.com",
+      "password": null,
+      "token": null,
+      "cookies": {},
+      "error": "OTP验证失败",
+      "steps": {
+        "session_initialized": true,
+        "email_created": true,
+        "otp_sent": true,
+        "code_obtained": true
+      },
+      "execution_time": 11.31073546409607,
+      "thread_id": 10
+    },
+    {
+      "config": "gptmail_api+2captcha+self.sms_service+chrome_133",
+      "success": false,
+      "email": "hmurray190@cyzyrhc.shop",
+      "password": null,
+      "token": null,
+      "cookies": {},
+      "error": "OTP发送失败",
+      "steps": {
+        "session_initialized": true,
+        "email_created": true
+      },
+      "execution_time": 9.967755794525146,
+      "thread_id": 13
+    },
+    {
+      "config": "custom_domains+custom_turnstile+self.sms_service+chrome_136",
+      "success": false,
+      "email": "kpsr981q@gmail.com",
+      "password": null,
+      "token": null,
+      "cookies": {},
+      "error": "OTP验证失败",
+      "steps": {
+        "session_initialized": true,
+        "email_created": true,
+        "otp_sent": true,
+        "code_obtained": true
+      },
+      "execution_time": 10.388415575027466,
+      "thread_id": 14
+    },
+    {
+      "config": "guerrillamail_api+yescaptcha+self.sms_service+chrome_133",
+      "success": false,
+      "email": "waklcwzs@guerrillamailblock.com",
+      "password": null,
+      "token": null,
+      "cookies": {},
+      "error": "OTP验证失败",
+      "steps": {
+        "session_initialized": true,
+        "email_created": true,
+        "otp_sent": true,
+        "code_obtained": true
+      },
+      "execution_time": 12.302140474319458,
+      "thread_id": 11
+    },
+    {
+      "config": "guerrillamail_api+yescaptcha+self.sms_service+chrome_136",
+      "success": false,
+      "email": "fpxauiyk@guerrillamailblock.com",
+      "password": null,
+      "token": null,
+      "cookies": {},
+      "error": "OTP验证失败",
+      "steps": {
+        "session_initialized": true,
+        "email_created": true,
+        "otp_sent": true,
+        "code_obtained": true
+      },
+      "execution_time": 12.228445529937744,
+      "thread_id": 12
+    },
+    {
+      "config": "guerrillamail_api+anticaptcha+self.sms_service+chrome_133",
+      "success": false,
+      "email": "edzgusvl@guerrillamailblock.com",
+      "password": null,
+      "token": null,
+      "cookies": {},
+      "error": "OTP验证失败",
+      "steps": {
+        "session_initialized": true,
+        "email_created": true,
+        "otp_sent": true,
+        "code_obtained": true
+      },
+      "execution_time": 10.824525594711304,
+      "thread_id": 15
+    },
+    {
+      "config": "gptmail_api+yescaptcha+self.sms_service+chrome_136",
+      "success": false,
+      "email": "vparker346@krfkmnq.shop",
+      "password": null,
+      "token": null,
+      "cookies": {},
+      "error": "OTP发送失败",
+      "steps": {
+        "session_initialized": true,
+        "email_created": true
+      },
+      "execution_time": 9.560094356536865,
+      "thread_id": 16
+    }
+  ]
+}

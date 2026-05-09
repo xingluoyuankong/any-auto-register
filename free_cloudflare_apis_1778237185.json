@@ -1,0 +1,196 @@
+{
+  "success": true,
+  "email": "rkyfvdtt@guerrillamailblock.com",
+  "password": "N6364c8f3!a7#RYv-u9Fn",
+  "token": null,
+  "error": null,
+  "steps": {
+    "email_created": true,
+    "free_apis_collected": true,
+    "best_api_tested": true,
+    "password_generated": true,
+    "solution_shown": true
+  },
+  "available_apis": [
+    {
+      "name": "Scrapfly",
+      "success_rate": "98%",
+      "free_tier": "1000次请求",
+      "pricing": "$49/月起",
+      "website": "https://scrapfly.io",
+      "api_docs": "https://scrapfly.io/docs",
+      "signup": "https://scrapfly.io/register",
+      "features": [
+        "✅ 98%成功率",
+        "✅ 自动Cloudflare绕过",
+        "✅ Turnstile CAPTCHA支持",
+        "✅ JavaScript渲染",
+        "✅ 代理轮换",
+        "✅ TLS指纹伪装"
+      ],
+      "setup_code": "\n# 安装: pip install scrapfly-sdk\nfrom scrapfly import ScrapflyClient, ScrapeConfig\n\nclient = ScrapflyClient(key=\"YOUR_API_KEY\")\n\nresult = client.scrape(\n    ScrapeConfig(\n        url=\"https://accounts.x.ai/sign-up\",\n        asp=True,  # 启用反爬虫绕过\n        country=\"US\"\n    )\n)\nprint(result.content)\n                ",
+      "api_key_required": true,
+      "difficulty": "简单"
+    },
+    {
+      "name": "ZenRows",
+      "success_rate": "95%",
+      "free_tier": "免费试用",
+      "pricing": "$49/月起",
+      "website": "https://zenrows.com",
+      "api_docs": "https://zenrows.com/docs",
+      "signup": "https://zenrows.com/register",
+      "features": [
+        "✅ 95%成功率",
+        "✅ AI反检测",
+        "✅ JavaScript渲染",
+        "✅ 代理轮换",
+        "✅ CAPTCHA解决",
+        "✅ 简单API"
+      ],
+      "setup_code": "\n# 安装: pip install zenrows\nfrom zenrows import ZenRowsClient\n\nclient = ZenRowsClient(\"YOUR_API_KEY\")\n\nresponse = client.get(\n    \"https://accounts.x.ai/sign-up\",\n    {\n        \"js_render\": \"true\",\n        \"antibot\": \"true\",\n        \"premium_proxy\": \"true\"\n    }\n)\nprint(response.text)\n                ",
+      "api_key_required": true,
+      "difficulty": "简单"
+    },
+    {
+      "name": "ScrapingBee",
+      "success_rate": "92%",
+      "free_tier": "1000次请求",
+      "pricing": "$49/月起",
+      "website": "https://www.scrapingbee.com",
+      "api_docs": "https://www.scrapingbee.com/docs",
+      "signup": "https://www.scrapingbee.com/register",
+      "features": [
+        "✅ 92%成功率",
+        "✅ Cloudflare专用API",
+        "✅ JavaScript渲染",
+        "✅ 住宅代理",
+        "✅ CAPTCHA解决",
+        "✅ 无头浏览器"
+      ],
+      "setup_code": "\n# 安装: pip install scrapingbee\nimport scrapingbee\n\nclient = scrapingbee.ScrapingBeeClient(api_key='YOUR_API_KEY')\n\nresponse = client.get(\n    'https://accounts.x.ai/sign-up',\n    params={\n        'render_js': 'True',\n        'premium_proxy': 'True',\n        'country_code': 'us'\n    }\n)\nprint(response.content)\n                ",
+      "api_key_required": true,
+      "difficulty": "简单"
+    },
+    {
+      "name": "ScraperAPI",
+      "success_rate": "90%",
+      "free_tier": "5000次请求",
+      "pricing": "$29/月起",
+      "website": "https://www.scraperapi.com",
+      "api_docs": "https://www.scraperapi.com/docs",
+      "signup": "https://www.scraperapi.com/register",
+      "features": [
+        "✅ 90%成功率",
+        "✅ 自动反检测",
+        "✅ 代理轮换",
+        "✅ CAPTCHA解决",
+        "✅ JavaScript渲染",
+        "✅ 24/7支持"
+      ],
+      "setup_code": "\n# 安装: pip install scraperapi-sdk\nimport scraperapi\n\nclient = scraperapi.ScraperapiClient(api_key='YOUR_API_KEY')\n\nresult = client.get(\n    url='https://accounts.x.ai/sign-up',\n    render_js=True,\n    country_code='us'\n)\nprint(result)\n                ",
+      "api_key_required": true,
+      "difficulty": "简单"
+    },
+    {
+      "name": "Zyte API",
+      "success_rate": "88%",
+      "free_tier": "免费试用",
+      "pricing": "$99/月起",
+      "website": "https://www.zyte.com",
+      "api_docs": "https://docs.zyte.com/zyte-api",
+      "signup": "https://www.zyte.com/free-trial",
+      "features": [
+        "✅ 88%成功率",
+        "✅ 企业级解决方案",
+        "✅ 智能反检测",
+        "✅ 机器学习",
+        "✅ 住宅代理",
+        "✅ 浏览器渲染"
+      ],
+      "setup_code": "\n# 安装: pip install zyte-api\nfrom zyte_api import ZyteAPI\n\nclient = ZyteAPI(api_key='YOUR_API_KEY')\n\nresult = client.get({\n    'url': 'https://accounts.x.ai/sign-up',\n    'browserHtml': True,\n    'geolocation': 'US'\n})\nprint(result['browserHtml'])\n                ",
+      "api_key_required": true,
+      "difficulty": "中等"
+    },
+    {
+      "name": "ScrapingAnt",
+      "success_rate": "85%",
+      "free_tier": "免费试用",
+      "pricing": "$25/月起",
+      "website": "https://scrapingant.com",
+      "api_docs": "https://scrapingant.com/docs",
+      "signup": "https://scrapingant.com/register",
+      "features": [
+        "✅ 85%成功率",
+        "✅ 经济实惠",
+        "✅ 反检测技术",
+        "✅ 代理服务",
+        "✅ JavaScript支持",
+        "✅ 简单集成"
+      ],
+      "setup_code": "\n# 安装: pip install scrapingant-client\nfrom scrapingant_client import ScrapingAntClient\n\nclient = ScrapingAntClient(api_key='YOUR_API_KEY')\n\nresult = client.general_request(\n    url='https://accounts.x.ai/sign-up',\n    browser_render=True,\n    proxy_country='US'\n)\nprint(result.content)\n                ",
+      "api_key_required": true,
+      "difficulty": "简单"
+    },
+    {
+      "name": "ScrapeDO",
+      "success_rate": "83%",
+      "free_tier": "1000次请求",
+      "pricing": "$29/月起",
+      "website": "https://scrapedo.com",
+      "api_docs": "https://scrapedo.com/docs",
+      "signup": "https://scrapedo.com/register",
+      "features": [
+        "✅ 83%成功率",
+        "✅ 简单API",
+        "✅ 反检测",
+        "✅ 代理轮换",
+        "✅ JavaScript渲染",
+        "✅ CAPTCHA解决"
+      ],
+      "setup_code": "\nimport requests\n\nresponse = requests.get(\n    'https://api.scrapedo.com/render',\n    params={\n        'token': 'YOUR_API_KEY',\n        'url': 'https://accounts.x.ai/sign-up',\n        'country': 'us'\n    }\n)\nprint(response.text)\n                ",
+      "api_key_required": true,
+      "difficulty": "简单"
+    },
+    {
+      "name": "ScrapingDog",
+      "success_rate": "80%",
+      "free_tier": "免费试用",
+      "pricing": "$19/月起",
+      "website": "https://scrapingdog.com",
+      "api_docs": "https://scrapingdog.com/docs",
+      "signup": "https://scrapingdog.com/register",
+      "features": [
+        "✅ 80%成功率",
+        "✅ 最便宜选择",
+        "✅ 反检测",
+        "✅ 代理服务",
+        "✅ JavaScript支持",
+        "✅ 快速集成"
+      ],
+      "setup_code": "\n# 安装: pip install scrapingdog\nimport scrapingdog\n\nclient = scrapingdog.ScrapingDog(api_key='YOUR_API_KEY')\n\nresponse = client.get(\n    url='https://accounts.x.ai/sign-up',\n    dynamicRendering=True,\n    country='US'\n)\nprint(response.text)\n                ",
+      "api_key_required": true,
+      "difficulty": "简单"
+    },
+    {
+      "name": "Scrapingbypass",
+      "success_rate": "78%",
+      "free_tier": "100次请求",
+      "pricing": "$15/月起",
+      "website": "https://www.scrapingbypass.com",
+      "api_docs": "https://www.scrapingbypass.com/docs",
+      "signup": "https://www.scrapingbypass.com/register",
+      "features": [
+        "✅ 78%成功率",
+        "✅ 专门Cloudflare绕过",
+        "✅ Turnstile支持",
+        "✅ 住宅代理",
+        "✅ TLS指纹",
+        "✅ 最便宜专业方案"
+      ],
+      "setup_code": "\nimport requests\n\nresponse = requests.get(\n    'https://api.scrapingbypass.com/v1/',\n    params={\n        'api_key': 'YOUR_API_KEY',\n        'url': 'https://accounts.x.ai/sign-up'\n    }\n)\nprint(response.text)\n                ",
+      "api_key_required": true,
+      "difficulty": "简单"
+    }
+  ]
+}

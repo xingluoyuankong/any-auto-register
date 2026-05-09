@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from email.header import decode_header
 from pathlib import Path
+from urllib.parse import urlparse
 
 import requests
 
@@ -93,6 +94,62 @@ def _safe_text(value: object) -> str:
     return str(value or "").strip().strip("\ufeff")
 
 
+def _normalize_host(value: object, *, field_name: str, allow_userinfo: bool = False) -> str:
+    raw = _safe_text(value)
+    if not raw:
+        raise RuntimeError(f"{field_name} \u4e3a\u7a7a")
+    if "@" in raw and not allow_userinfo and "://" not in raw:
+        raise RuntimeError(f"{field_name} \u975e\u6cd5\uff0c\u7591\u4f3c\u628a\u90ae\u7bb1\u5730\u5740\u5f53\u6210\u4e3b\u673a\u540d: {raw}")
+
+    parsed = urlparse(raw if "://" in raw else f"//{raw}")
+    host = (parsed.hostname or "").strip().strip(".")
+    if not host:
+        raise RuntimeError(f"{field_name} \u65e0\u6cd5\u89e3\u6790 host: {raw}")
+
+    for label in host.split("."):
+        if len(label.encode("idna")) > 63:
+            preview = label[:40] + ("..." if len(label) > 40 else "")
+            raise RuntimeError(f"{field_name} \u975e\u6cd5\uff0cDNS label \u8fc7\u957f: {preview}")
+    return host
+
+
+def _sanitize_proxy_url(proxy_url: object) -> str:
+    raw = _safe_text(proxy_url)
+    if not raw:
+        return ""
+    parsed = urlparse(raw)
+    if parsed.scheme not in {"http", "https", "socks5", "socks5h"}:
+        raise RuntimeError(f"\u4ee3\u7406\u534f\u8bae\u4e0d\u53d7\u652f\u6301: {raw}")
+    host = _normalize_host(raw, field_name="\u4ee3\u7406\u5730\u5740", allow_userinfo=True)
+    if not parsed.port:
+        raise RuntimeError(f"\u4ee3\u7406\u5730\u5740\u7f3a\u5c11\u7aef\u53e3: {raw}")
+    auth = ""
+    if parsed.username:
+        auth = parsed.username
+        if parsed.password:
+            auth += f":{parsed.password}"
+        auth += "@"
+    return f"{parsed.scheme}://{auth}{host}:{parsed.port}"
+
+
+def _default_imap_config_for_email(email: object) -> tuple[str, str, str]:
+    raw = _safe_text(email).lower()
+    domain = raw.split("@", 1)[1] if "@" in raw else ""
+    if domain in {"outlook.com", "hotmail.com", "live.com", "msn.com"}:
+        return "imap-mail.outlook.com", "993", "ssl"
+    if domain == "gmail.com":
+        return "imap.gmail.com", "993", "ssl"
+    if domain == "qq.com":
+        return "imap.qq.com", "993", "ssl"
+    if domain == "163.com":
+        return "imap.163.com", "993", "ssl"
+    if domain == "126.com":
+        return "imap.126.com", "993", "ssl"
+    if domain:
+        return f"imap.{domain}", "993", "ssl"
+    return "", "", ""
+
+
 def _csv_split(line: str, delimiter: str) -> list[str]:
     try:
         return next(csv.reader([line], delimiter=delimiter, quotechar='"', skipinitialspace=True))
@@ -125,32 +182,51 @@ def parse_xinlan_common_rows(text: str) -> list[LocalMicrosoftMailboxEntry]:
         parts = split_xinlan_common_line(line)
         if not parts:
             continue
-        padded = parts + [""] * max(0, 19 - len(parts))
-        email = _safe_text(padded[0])
+        email = _safe_text(parts[0] if len(parts) > 0 else "")
         if "@" not in email:
             continue
-        entry = LocalMicrosoftMailboxEntry(
-            email=email,
-            password=_safe_text(padded[1]),
-            login_account=_safe_text(padded[2]) or email,
-            imap_host=_safe_text(padded[3]),
-            imap_port=_safe_text(padded[4]),
-            imap_account_type=_safe_text(padded[5]),
-            imap_security=_safe_text(padded[6]),
-            smtp_host=_safe_text(padded[7]),
-            smtp_port=_safe_text(padded[8]),
-            smtp_security=_safe_text(padded[9]),
-            note=_safe_text(padded[10]),
-            proxy_mode=_safe_text(padded[11]),
-            proxy=_safe_text(padded[12]),
-            label=_safe_text(padded[13]),
-            recovery_email=_safe_text(padded[14]),
-            recovery_password=_safe_text(padded[15]),
-            client_id=_safe_text(padded[16]),
-            refresh_token=_safe_text(padded[17]),
-            totp_secret=_safe_text(padded[18]),
-            raw=line,
-        )
+
+        # 兼容精简四列格式：email----password----client_id----refresh_token
+        # 这类数据经常只有 Graph 凭据，但对常见邮箱域名可以安全推断 IMAP，
+        # 这样在 refresh_token 失效/scope 不正确时仍可回退到 IMAP 收件。
+        # 同时避免旧解析把 refresh_token 误塞进 imap_host，触发 idna label too long。
+        if len(parts) == 4:
+            inferred_imap_host, inferred_imap_port, inferred_imap_security = _default_imap_config_for_email(email)
+            entry = LocalMicrosoftMailboxEntry(
+                email=email,
+                password=_safe_text(parts[1]),
+                login_account=email,
+                imap_host=inferred_imap_host,
+                imap_port=inferred_imap_port,
+                imap_security=inferred_imap_security,
+                client_id=_safe_text(parts[2]),
+                refresh_token=_safe_text(parts[3]),
+                raw=line,
+            )
+        else:
+            padded = parts + [""] * max(0, 19 - len(parts))
+            entry = LocalMicrosoftMailboxEntry(
+                email=email,
+                password=_safe_text(padded[1]),
+                login_account=_safe_text(padded[2]) or email,
+                imap_host=_safe_text(padded[3]),
+                imap_port=_safe_text(padded[4]),
+                imap_account_type=_safe_text(padded[5]),
+                imap_security=_safe_text(padded[6]),
+                smtp_host=_safe_text(padded[7]),
+                smtp_port=_safe_text(padded[8]),
+                smtp_security=_safe_text(padded[9]),
+                note=_safe_text(padded[10]),
+                proxy_mode=_safe_text(padded[11]),
+                proxy=_safe_text(padded[12]),
+                label=_safe_text(padded[13]),
+                recovery_email=_safe_text(padded[14]),
+                recovery_password=_safe_text(padded[15]),
+                client_id=_safe_text(padded[16]),
+                refresh_token=_safe_text(padded[17]),
+                totp_secret=_safe_text(padded[18]),
+                raw=line,
+            )
         if entry.key in seen:
             continue
         seen.add(entry.key)
@@ -178,7 +254,8 @@ class LocalMicrosoftMailboxPool(BaseMailbox):
         self.state_file = Path(state_file or DEFAULT_STATE_FILE)
         self.graph_scope = str(graph_scope or DEFAULT_GRAPH_SCOPE).strip()
         self.allow_reuse = bool(allow_reuse)
-        self.proxy = {"http": proxy, "https": proxy} if proxy else None
+        normalized_proxy = _sanitize_proxy_url(proxy) if proxy else ""
+        self.proxy = {"http": normalized_proxy, "https": normalized_proxy} if normalized_proxy else None
 
     @classmethod
     def from_config(cls, config: dict) -> "LocalMicrosoftMailboxPool":
@@ -344,17 +421,23 @@ class LocalMicrosoftMailboxPool(BaseMailbox):
     def _graph_access_token(self, entry: LocalMicrosoftMailboxEntry) -> str:
         if not entry.graph_ready:
             raise RuntimeError(f"微软邮箱缺少 Client Id 或刷新令牌: {entry.email}")
-        response = requests.post(
-            GRAPH_TOKEN_URL,
-            data={
-                "client_id": entry.client_id,
-                "grant_type": "refresh_token",
-                "refresh_token": entry.refresh_token,
-                "scope": self.graph_scope,
-            },
-            proxies=self.proxy,
-            timeout=25,
-        )
+        try:
+            response = requests.post(
+                GRAPH_TOKEN_URL,
+                data={
+                    "client_id": entry.client_id,
+                    "grant_type": "refresh_token",
+                    "refresh_token": entry.refresh_token,
+                    "scope": self.graph_scope,
+                },
+                proxies=self.proxy,
+                timeout=25,
+            )
+        except Exception as exc:
+            proxy_desc = self.proxy.get("https") if self.proxy else "<none>"
+            raise RuntimeError(
+                f"Microsoft token 请求失败: email={entry.email} proxy={proxy_desc} error={exc}"
+            ) from exc
         if response.status_code != 200:
             raise RuntimeError(f"Microsoft refresh_token 换 access_token 失败: HTTP {response.status_code} {response.text[:200]}")
         token = str((response.json() or {}).get("access_token") or "").strip()
@@ -381,7 +464,10 @@ class LocalMicrosoftMailboxPool(BaseMailbox):
         return list(payload.get("value") or [])
 
     def _imap_connect(self, entry: LocalMicrosoftMailboxEntry):
-        host = entry.imap_host.strip()
+        try:
+            host = _normalize_host(entry.imap_host, field_name=f"IMAP 主机({entry.email})")
+        except Exception as exc:
+            raise RuntimeError(f"IMAP 配置非法: {exc}") from exc
         port = int(entry.imap_port or 993)
         security = entry.imap_security.lower()
         if port == 993 or "ssl" in security:
@@ -433,9 +519,25 @@ class LocalMicrosoftMailboxPool(BaseMailbox):
 
     def _messages(self, account: MailboxAccount) -> list[dict]:
         entry = self._entry_for_account(account)
+        errors: list[str] = []
+
         if entry.graph_ready:
-            return self._graph_messages(entry)
-        return self._imap_messages(entry)
+            try:
+                return self._graph_messages(entry)
+            except Exception as exc:
+                errors.append(f"Graph={exc}")
+                if not entry.imap_ready:
+                    raise RuntimeError(f"读取微软邮箱失败: {'; '.join(errors)}") from exc
+
+        if entry.imap_ready:
+            try:
+                return self._imap_messages(entry)
+            except Exception as exc:
+                errors.append(f"IMAP={exc}")
+                raise RuntimeError(f"读取微软邮箱失败: {'; '.join(errors)}") from exc
+
+        detail = "; ".join(errors) if errors else "缺少 Graph token 与 IMAP 收件配置"
+        raise RuntimeError(f"微软邮箱没有可用读取方式: {entry.email} ({detail})")
 
     def get_current_ids(self, account: MailboxAccount) -> set:
         try:

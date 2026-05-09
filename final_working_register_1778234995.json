@@ -1,0 +1,13 @@
+{
+  "success": false,
+  "email": "zaxofuen@guerrillamailblock.com",
+  "password": null,
+  "token": null,
+  "error": "验证码获取失败",
+  "steps": {
+    "email_created": true,
+    "session_created": true,
+    "signup_accessed": true,
+    "otp_sent": true
+  }
+}

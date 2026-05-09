@@ -15,11 +15,25 @@ def _run_command(cmd: list[str]) -> tuple[bool, str]:
         completed = subprocess.run(
             cmd,
             capture_output=True,
-            text=True,
+            text=False,
             timeout=5,
             creationflags=creationflags,
         )
-        return completed.returncode == 0, (completed.stdout or completed.stderr or "").strip()
+        raw = completed.stdout or completed.stderr or b""
+        if isinstance(raw, bytes):
+            for encoding in ("utf-8", "gbk", os.device_encoding(1) or "", "latin-1"):
+                if not encoding:
+                    continue
+                try:
+                    output = raw.decode(encoding)
+                    break
+                except Exception:
+                    continue
+            else:
+                output = raw.decode("utf-8", errors="replace")
+        else:
+            output = str(raw)
+        return completed.returncode == 0, output.strip()
     except Exception:
         return False, ""
 

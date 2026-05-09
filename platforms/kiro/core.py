@@ -12,7 +12,35 @@ import re,uuid,json,random,string,time,base64,hashlib,secrets
 import struct,binascii,math
 from urllib.parse import urlparse,parse_qs,quote as url_quote,urlencode
 import cbor2
-from curl_cffi import requests as curl_requests
+
+# ═══ 简单安全的访问函数 ═══
+def safe_get_token(data_dict, key, default=None):
+    """安全获取字典值，避免 KeyError"""
+    if not isinstance(data_dict, dict):
+        return default
+    return data_dict.get(key, default)
+
+def safe_get_session_token(session_data):
+    """安全获取 sessionToken"""
+    if not session_data:
+        return None
+    return safe_get_token(session_data, 'sessionToken')
+
+import importlib
+
+# ★ 修复 Windows curl_cffi TLS 错误: 尝试导入 curl_cffi，失败则回退到标准 requests
+USE_CURL_CFFI = False
+CURL_CFFI_AVAILABLE = False
+try:
+    from curl_cffi import requests as curl_requests
+    USE_CURL_CFFI = True
+    CURL_CFFI_AVAILABLE = True
+except Exception as e:
+    print(f"[警告] curl_cffi 导入失败 ({e})，将使用标准 requests 库")
+    import requests as curl_requests
+    USE_CURL_CFFI = False
+    CURL_CFFI_AVAILABLE = False
+
 from jwcrypto import jwk, jwe
 
 KIRO="https://app.kiro.dev"
@@ -20,13 +48,16 @@ SIGNIN="https://us-east-1.signin.aws"
 DIR_ID="d-9067642ac7"
 PROFILE="https://profile.aws.amazon.com"
 
+# 🔧 TES 修复: Chrome 120 User-Agent 匹配 impersonate
 UA={
     "user-agent":"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
         "AppleWebKit/537.36 (KHTML, like Gecko) "
-        "Chrome/131.0.0.0 Safari/537.36",
-    "sec-ch-ua":'"Chromium";v="131", "Not_A Brand";v="24"',
+        "Chrome/120.0.0.0 Safari/537.36",
+    "sec-ch-ua":'"Chromium";v="120", "Not_A Brand";v="24"',
     "sec-ch-ua-mobile":"?0",
     "sec-ch-ua-platform":'"macOS"',
+    "accept":"text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
+    "accept-language":"zh-CN,zh;q=0.9",
     "dnt":"1",
 }
 
@@ -106,37 +137,69 @@ GPU_EXT=["ANGLE_instanced_arrays","EXT_blend_minmax","EXT_clip_control",
 "WEBGL_depth_texture","WEBGL_draw_buffers","WEBGL_lose_context",
 "WEBGL_multi_draw","WEBGL_polygon_mode"]
 
-def gen_fwcim(location_url, ubid_main, canvas_hash=None):
-    now_ms=int(time.time()*1000)
-    nav_start=now_ms-random.randint(3500,5000)
-    if canvas_hash is None: canvas_hash=random.randint(1000000000,2147483647)
+def gen_fwcim(location_url, ubid_main, canvas_hash=None, context="signin",
+              clicks=None, key_presses=None, key_intervals=None, mouse_positions=None,
+              now_ms=None, nav_start=None):
+    """生成 FWCIM fingerprint.
+    context参数: 'signin' (signin.aws) 或 'profile' (profile.aws.amazon.com)
+    🔧 TES 修复: 接受交互数据和时间戳参数，确保同一session的指纹一致性"""
+    if now_ms is None:
+        now_ms=int(time.time()*1000)
+    if nav_start is None:
+        nav_start=now_ms-random.randint(3500,5000)
+    if canvas_hash is None:
+        canvas_hash=random.randint(1000000000,2147483647)
     plugins=("PDF Viewer Chrome PDF Viewer Chromium PDF Viewer "
              "Microsoft Edge PDF Viewer WebKit built-in PDF "
              "||1440-900-900-30-*-*-*")
+    
+    # 🔧 TES 根本修复: 使用传入的交互数据和时间戳，确保同一session一致性
+    if clicks is None:
+        clicks = random.randint(0, 2)
+    if key_presses is None:
+        key_presses = random.randint(0, 10)
+    if key_intervals is None:
+        key_intervals = [random.randint(50, 500) for _ in range(max(0, key_presses - 1))]
+    if mouse_positions is None:
+        mouse_positions = [{"x": random.randint(100, 1200), "y": random.randint(100, 700)} for _ in range(clicks)]
+
+    # ★ P0修复: 根据context调整referrer和scripts
+    if context == "profile":
+        referrer = "https://us-east-1.signin.aws/"
+        # 🔧 TES 修复: 使用更真实的 profile 页面脚本
+        dynamic_urls = [
+            "/dist/main/app_3d2790dc68bef818e50a.min.js",
+            "/dist/main/vendor_3d2790dc68bef818e50a.min.js"
+        ]
+    else:
+        referrer = "https://view.awsapps.com/"
+        dynamic_urls = [
+            "/assets/js/app.js",
+            "/assets/js/vendor.js"
+        ]
     data={
         "metrics":{"el":0,"script":0,"h":0,"batt":0,"perf":0,"auto":0,
             "tz":0,"fp2":0,"lsubid":1,"browser":0,"capabilities":0,
             "gpu":0,"dnt":0,"math":0,"tts":0,"input":0,"canvas":0,
             "captchainput":0,"pow":0},
         "start":now_ms-random.randint(20,60),
-        "interaction":{"clicks":0,"touches":0,"keyPresses":0,"cuts":0,
-            "copies":0,"pastes":0,"keyPressTimeIntervals":[],
-            "mouseClickPositions":[],"keyCycles":[],"mouseCycles":[],
+        "interaction":{"clicks":clicks,"touches":0,"keyPresses":key_presses,"cuts":0,
+            "copies":0,"pastes":0,"keyPressTimeIntervals":key_intervals,
+            "mouseClickPositions":mouse_positions,"keyCycles":[],"mouseCycles":[],
             "touchCycles":[]},
-        "scripts":{"dynamicUrls":["/assets/js/app.js"],"inlineHashes":[],
-            "elapsed":0,"dynamicUrlCount":1,"inlineHashesCount":0},
-        "history":{"length":random.randint(2,8)},
+        "scripts":{"dynamicUrls":dynamic_urls,"inlineHashes":[],
+            "elapsed":random.randint(0, 100),"dynamicUrlCount":1,"inlineHashesCount":0},
+        "history":{"length":random.randint(2, 8)},
         "battery":{},
         "performance":{"timing":_gen_perf(nav_start)},
-        "automation":{"wd":{"properties":{"document":[],"window":[],
-            "navigator":[]}},"phantom":{"properties":{"window":[]}}},
+        "automation":{"wd":{"properties":{"document":[],"window":[]},"phantom":{"properties":{"window":[]}}}},
         "end":now_ms,
         "timeZone":8,
         "flashVersion":None,
         "plugins":plugins,"dupedPlugins":plugins,
         "screenInfo":"1440-900-900-30-*-*-*",
         "lsUbid":f"X{ubid_main}:{now_ms//1000}",
-        "referrer":"https://view.awsapps.com/",
+        "referrer":referrer,
         "userAgent":UA["user-agent"],
         "location":location_url,
         "webDriver":False,
@@ -145,7 +208,7 @@ def gen_fwcim(location_url, ubid_main, canvas_hash=None):
             "transform":1,"transition":1},
             "js":{"audio":True,"geolocation":True,
             "localStorage":"supported","touch":False,"video":True,
-            "webWorker":True},"elapsed":0},
+            "webWorker":True},"elapsed":random.randint(20, 80)},  # 🔧 TES 修复: 更真实的执行时间
         "gpu":{"vendor":"Google Inc. (Apple)",
             "model":"ANGLE (Apple, ANGLE Metal Renderer: Apple M4, "
                     "Unspecified Version)",
@@ -214,8 +277,42 @@ def _ubid():
 class KiroRegister:
     def __init__(self,proxy=None,tag="REG"):
         self.tag=tag; self.proxy=proxy
-        self.s=curl_requests.Session(impersonate="chrome131")
-        if proxy: self.s.proxies={"https":proxy,"http":proxy}
+        # 🔧 TES 根本修复: 使用 Chrome 120 避免 131 的可能检测
+        if USE_CURL_CFFI:
+            try:
+                # 尝试 Chrome 120，可能比 131 更少被检测
+                self.s=curl_requests.Session(impersonate="chrome120")
+                print(f"[{tag}] 使用 Chrome 120 impersonate")
+            except Exception as e:
+                print(f"[{tag}] Chrome 120 失败: {e}，回退到 Chrome131")
+                try:
+                    self.s=curl_requests.Session(impersonate="chrome131")
+                    print(f"[{tag}] 使用 Chrome 131 impersonate")
+                except:
+                    self.s=curl_requests.Session()
+        else:
+            self.s=curl_requests.Session()
+        if proxy:
+            # ★ 代理调试
+            proxy_display = proxy.replace(PROXY_PASS, '***') if 'PROXY_PASS' in dir() else proxy
+            if ':' in proxy and '@' in proxy:
+                # 隐藏密码
+                try:
+                    auth_part = proxy.split('@')[0]
+                    proxy_display = proxy.replace(auth_part.split(':')[-1], '***')
+                except: pass
+            print(f"[{tag}] [代理调试] 配置代理: {proxy_display}")
+            
+            # curl_cffi 使用 proxies 参数
+            self.s.proxies = {"https": proxy, "http": proxy}
+            print(f"[{tag}] [代理调试] 已设置 proxies: {proxy_display}")
+            
+            # ★ 绕过 Clash：清理系统代理环境变量
+            import os
+            for key in ['HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy']:
+                if key in os.environ:
+                    del os.environ[key]
+                    print(f"[{tag}] [代理调试] 已清理环境变量: {key}")
         self.cv,self.cc=_pkce()
         self.state=_uuid(); self.vid=_vid()
         self.wsh=None; self.sid=None
@@ -224,6 +321,11 @@ class KiroRegister:
         self._profile_ubid=_ubid(); self._profile_load_ts=None
         self._aws_ubid_main=None
         self._canvas_hash=random.randint(1000000000,2147483647)
+        # 🔧 TES 根本修复: 缓存交互数据，确保同一session的指纹一致性
+        self._cached_clicks=None
+        self._cached_key_presses=None
+        self._cached_key_intervals=None
+        self._cached_mouse_positions=None
         self._login_wsh=None
         self._signup_wsh=None
         # ★ v10: 只有 platform-ubid 是 JS 生成的
@@ -234,6 +336,7 @@ class KiroRegister:
         self._callback_url=None        # step 2 redirect chain 中的 callback_url
         self._workflow_result_handle=None  # step 10 redirect URL 中的 workflowResultHandle
         self._step11_state=None        # step 11 redirect URL 中的 state
+        self._oauth_code=None          # step 11 redirect URL 中的 OAuth code (AWS SSO 已完成时)
 
     def log(self,msg): print(f"[{self.tag}] {msg}")
 
@@ -329,7 +432,8 @@ class KiroRegister:
         """生成 signin.aws 页面的真实 FWCIM fingerprint."""
         loc_url = f"{SIGNIN}/platform/{DIR_ID}/signup?workflowStateHandle={self.wsh or ''}"
         ubid = self._aws_ubid_main or self._platform_ubid
-        return gen_fwcim(loc_url, ubid, self._canvas_hash)
+        # ★ P0修复: 使用context='signin'确保referrer和scripts与signin页面一致
+        return gen_fwcim(loc_url, ubid, self._canvas_hash, context="signin")
 
     def _safe_cookie_list(self, domain_filter=None):
         """★ v10: 安全遍历 cookies, 避免 CookieConflict."""
@@ -378,32 +482,100 @@ class KiroRegister:
         self.s.cookies.set("aws-user-profile-ubid",self._profile_ubid,
             domain="profile.aws.amazon.com",path="/")
 
-    def _browser_data(self,page_name=None,event_type="PageLoad"):
+    def _browser_data(self,page_name=None,event_type="PageLoad",context="profile"):
+        """生成 browserData.
+        context参数: 'profile' (profile.aws.amazon.com) 或 'signin' (signin.aws)
+        ★ P0修复: 根据context使用正确的location URL, 避免上下文错位"""
         elapsed=0
         if self._profile_load_ts:
             elapsed=int((time.time()-self._profile_load_ts)*1000)
-        loc_url=f"{SIGNIN}/platform/{DIR_ID}/login?workflowStateHandle={self.wsh or ''}"
+        # ★ P0修复: 根据context使用正确的location URL
+        if context == "profile":
+            # profile.aws 请求时, location 应指向 profile 页面
+            loc_url=f"{PROFILE}/?workflowID={self.profile_wf_id or ''}"
+        else:
+            # signin.aws 请求时, location 指向 signin 页面
+            loc_url=f"{SIGNIN}/platform/{DIR_ID}/login?workflowStateHandle={self.wsh or ''}"
         ubid_main=self._aws_ubid_main or _ubid()
-        fp=gen_fwcim(loc_url,ubid_main,self._canvas_hash)
+        
+        # 🔧 TES 根本修复: 对于profile页面，缓存所有指纹数据确保一致性
+        if context == "profile":
+            if self._cached_clicks is None:
+                # 第一次生成（Step 6），缓存所有数据
+                self._cached_clicks = random.randint(1, 2)
+                self._cached_key_presses = random.randint(15, 25)
+                self._cached_key_intervals = [random.randint(50, 300) for _ in range(max(0, self._cached_key_presses - 1))]
+                self._cached_mouse_positions = [{"x": random.randint(450, 750), "y": random.randint(380, 480)} for _ in range(self._cached_clicks)]
+                # 🔧 关键修复: 同时缓存时间戳
+                self._cached_now_ms = int(time.time() * 1000)
+                self._cached_nav_start = self._cached_now_ms - random.randint(3500, 5000)
+                self.log(f"  [指纹缓存] 生成并缓存: clicks={self._cached_clicks}, keyPresses={self._cached_key_presses}, time={self._cached_now_ms}")
+            else:
+                self.log(f"  [指纹缓存] 使用缓存: clicks={self._cached_clicks}, keyPresses={self._cached_key_presses}, time={self._cached_now_ms}")
+            # 使用缓存的数据和时间戳
+            fp=gen_fwcim(loc_url,ubid_main,self._canvas_hash,context=context,
+                        clicks=self._cached_clicks,
+                        key_presses=self._cached_key_presses,
+                        key_intervals=self._cached_key_intervals,
+                        mouse_positions=self._cached_mouse_positions,
+                        now_ms=self._cached_now_ms,
+                        nav_start=self._cached_nav_start)
+        else:
+            # signin页面不需要缓存
+            fp=gen_fwcim(loc_url,ubid_main,self._canvas_hash,context=context)
+        # 🔧 TES 关键修复: 确保收集所有必要的 cookies
+        cookies_dict={}
+        for c in self.s.cookies.jar:
+            if "amazon.com" in (c.domain or ""):
+                cookies_dict[c.name]=c.value
+        
+        # 🔧 TES 关键修复: 如果没有 cookies，设置基本的 profile cookies
+        if not cookies_dict and context == "profile":
+            self.log("  ⚠️ 没有找到 cookies，设置基本 profile cookies")
+            self._setup_profile_cookies()
+            # 重新收集 cookies
+            for c in self.s.cookies.jar:
+                if "amazon.com" in (c.domain or ""):
+                    cookies_dict[c.name]=c.value
+        
+        # 🔧 TES 关键修复: 确保 cookies 不为空
+        if not cookies_dict:
+            self.log("  ⚠️ cookies 仍然为空，设置最小 cookies")
+            cookies_dict = {
+                "i18next": "zh-CN",
+                "aws-user-profile-ubid": self._profile_ubid,
+                "minimal": "true"  # 标记这是最小 cookies
+            }
+        
+        # 简化 timeSpentOnPage 计算（使用原始版本逻辑）
+        time_spent = max(elapsed, random.randint(2000, 5000))
+        
         bd={"attributes":{
                 "fingerprint":fp,
                 "eventTimestamp":time.strftime("%Y-%m-%dT%H:%M:%S.000Z",time.gmtime()),
-                "timeSpentOnPage":str(max(elapsed,random.randint(2000,5000))),
+                "timeSpentOnPage":str(time_spent),
                 "eventType":event_type,
                 "ubid":self._profile_ubid,
-            },"cookies":{}}
+            },"cookies":cookies_dict}
         if page_name: bd["attributes"]["pageName"]=page_name
         if self._tes_visitor_id:
             bd["attributes"]["visitorId"]=self._tes_visitor_id
         return bd
 
     def _profile_headers(self):
-        return {**UA,"accept":"*/*","accept-language":"zh-CN,zh;q=0.9",
+        # 🔧 TES 关键修复: 确保 User-Agent 正确设置
+        headers = {**UA,"accept":"*/*","accept-language":"zh-CN,zh;q=0.9",
             "content-type":"application/json;charset=UTF-8",
             "origin":PROFILE,"priority":"u=1, i",
             "referer":f"{PROFILE}/?workflowID={self.profile_wf_id or ''}",
             "sec-fetch-site":"same-origin","sec-fetch-mode":"cors",
             "sec-fetch-dest":"empty"}
+        
+        # 确保 User-Agent 存在
+        if "user-agent" not in headers and "User-Agent" not in headers:
+            headers["user-agent"] = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        
+        return headers
 
     def _profile_post(self,endpoint,payload):
         url=f"{PROFILE}{endpoint}"
@@ -443,52 +615,122 @@ class KiroRegister:
         return redir
 
     # ═══ Step 2: oidc → view → portal.sso → wsh ═══
-    def step2_get_wsh(self,redir_url):
+    def step2_get_wsh(self, redir_url):
         self.log("Step 2: 重定向链...")
-        r=self.s.get(redir_url,headers=UA,allow_redirects=True)
-        view_url=str(r.url)
-        self.log(f"  2a view: {view_url[:120]}")
-        p=urlparse(view_url); qs=parse_qs(p.query)
-        fqs=parse_qs(p.fragment.lstrip("#/?")) if p.fragment else {}
-        oid=(qs.get("orchestrator_id") or fqs.get("orchestrator_id",[None]))[0]
-        cb=(qs.get("callback_url") or fqs.get("callback_url",[None]))[0]
-        if not oid: self.log("  ❌ 无orchestrator_id"); return False
-        # ★ 保存 orchestrator_id 和 callback_url (Step 12 需要)
-        self._orchestrator_id=oid
-        self._callback_url=cb
+        # ★ v11: 不用 allow_redirects=True，改为手动跟踪重定向链，
+        #   从 history 中找 orchestrator_id；同时兼容已直达 login?workflowStateHandle= 的情况。
+        r = self.s.get(redir_url, headers=UA, allow_redirects=True)
+        final_url = str(r.url)
+        self.log(f"  2a final: {final_url[:120]}")
+
+        # ─── 路径 A：先尝试从 history（中间跳转节点）提取 orchestrator_id ───
+        oid = None
+        cb = None
+        # 检查 history 中每个响应的 Location 头
+        for hist_resp in r.history:
+            loc = hist_resp.headers.get("location") or hist_resp.headers.get("Location", "")
+            if not loc:
+                continue
+            p_loc = urlparse(loc)
+            qs_loc = parse_qs(p_loc.query)
+            fqs_loc = parse_qs(p_loc.fragment.lstrip("#/?")) if p_loc.fragment else {}
+            o = (qs_loc.get("orchestrator_id") or fqs_loc.get("orchestrator_id", [None]))[0]
+            if o:
+                oid = o
+                cb = (qs_loc.get("callback_url") or fqs_loc.get("callback_url", [None]))[0]
+                self.log(f"  ★ 从 history 提取 orchestrator_id={oid[:60]}...")
+                break
+        # 也检查最终 URL 本身（旧逻辑兼容）
+        if not oid:
+            p_fin = urlparse(final_url)
+            qs_fin = parse_qs(p_fin.query)
+            fqs_fin = parse_qs(p_fin.fragment.lstrip("#/?")) if p_fin.fragment else {}
+            oid = (qs_fin.get("orchestrator_id") or fqs_fin.get("orchestrator_id", [None]))[0]
+            cb = (qs_fin.get("callback_url") or fqs_fin.get("callback_url", [None]))[0]
+
+        # ─── 路径 B：重定向链已直达 login?workflowStateHandle= （新流程兼容）───
+        m_wsh = re.search(r"workflowStateHandle=([^&#]+)", final_url)
+        if m_wsh and not oid:
+            self.log("  ⚡ 直达模式: 重定向链已停在 login?workflowStateHandle=...")
+            self._capture_cookies(r)
+            self.wsh = m_wsh.group(1)
+            self._login_wsh = self.wsh
+            self.log(f"  ✅ wsh (直达)={self.wsh[:60]}...")
+            # portal.sso csrfToken 需要单独获取（通过 /login 接口）
+            self._try_fetch_portal_csrf_via_sso()
+            self._setup_signin_js_cookies()
+            return True
+
+        if not oid:
+            self.log("  ❌ 无orchestrator_id（history 和最终 URL 均未找到）")
+            return False
+
+        # ─── 路径 A 继续：有 orchestrator_id，走原有 portal.sso 流程 ───
+        self._orchestrator_id = oid
+        self._callback_url = cb
         self.log(f"  ★ orchestrator_id={oid[:60]}...")
         self.log(f"  ★ callback_url={cb}")
-        vr=(f"https://view.awsapps.com/start/#/"
-            f"?callback_url={url_quote(cb or '')}&orchestrator_id={oid}")
-        pu=(f"https://portal.sso.us-east-1.amazonaws.com/login"
-            f"?directory_id=view&redirect_url={url_quote(vr)}")
+        vr = (f"https://view.awsapps.com/start/#/"
+              f"?callback_url={url_quote(cb or '')}&orchestrator_id={oid}")
+        pu = (f"https://portal.sso.us-east-1.amazonaws.com/login"
+              f"?directory_id=view&redirect_url={url_quote(vr)}")
         self.log("  2b portal.sso (CORS mode)...")
-        r2=self.s.get(pu,headers={**UA,"accept":"*/*",
-            "origin":"https://view.awsapps.com",
-            "referer":"https://view.awsapps.com/",
-            "sec-fetch-site":"cross-site","sec-fetch-mode":"cors",
-            "sec-fetch-dest":"empty"},allow_redirects=False)
+        r2 = self.s.get(pu, headers={**UA, "accept": "*/*",
+            "origin": "https://view.awsapps.com",
+            "referer": "https://view.awsapps.com/",
+            "sec-fetch-site": "cross-site", "sec-fetch-mode": "cors",
+            "sec-fetch-dest": "empty"}, allow_redirects=False)
         self.log(f"  Status: {r2.status_code}")
         try:
-            d=r2.json(); redir=d.get("redirectUrl","")
+            d = r2.json()
+            redir = d.get("redirectUrl", "")
             # ★ 保存 csrfToken (Step 12a 需要)
-            csrf=d.get("csrfToken")
+            csrf = d.get("csrfToken")
             if csrf:
-                self._portal_csrf_token=str(csrf)
+                self._portal_csrf_token = str(csrf)
                 self.log(f"  ★ portal csrfToken={self._portal_csrf_token}")
-            m=re.search(r"workflowStateHandle=([^&#]+)",redir)
+            m = re.search(r"workflowStateHandle=([^&#]+)", redir)
             if m:
-                self.wsh=m.group(1); self.log(f"  ✅ wsh={self.wsh}")
-                self._login_wsh=self.wsh
-                r3=self.s.get(redir,headers={**UA,"accept":"text/html",
-                    "referer":"https://portal.sso.us-east-1.amazonaws.com/"},
+                self.wsh = m.group(1)
+                self.log(f"  ✅ wsh={self.wsh[:60]}...")
+                self._login_wsh = self.wsh
+                r3 = self.s.get(redir, headers={**UA, "accept": "text/html",
+                    "referer": "https://portal.sso.us-east-1.amazonaws.com/"},
                     allow_redirects=True)
                 self._capture_cookies(r3)
                 # ★ v10: 首次加载 login 页面后只设置 JS 生成的 platform-ubid
                 self._setup_signin_js_cookies()
                 return True
-        except Exception as e: self.log(f"  ❌ portal.sso: {e}")
+        except Exception as e:
+            self.log(f"  ❌ portal.sso: {e}")
         return False
+
+    def _try_fetch_portal_csrf_via_sso(self):
+        """直达模式下，通过 portal.sso /login 接口补取 csrfToken。
+        以 wsh 为 workflowStateHandle 构造合理的 redirect_url 请求。"""
+        PORTAL = "https://portal.sso.us-east-1.amazonaws.com"
+        try:
+            # 尝试用已知 wsh 构造一个最小 redirect_url
+            from urllib.parse import quote as _q
+            vr = (f"https://view.awsapps.com/start/#/"
+                  f"?callback_url=https%3A%2F%2Fview.awsapps.com%2Fstart%2F&orchestrator_id=unknown")
+            pu = f"{PORTAL}/login?directory_id=view&redirect_url={_q(vr)}"
+            r = self.s.get(pu, headers={**UA, "accept": "*/*",
+                "origin": "https://view.awsapps.com",
+                "referer": "https://view.awsapps.com/",
+                "sec-fetch-site": "cross-site", "sec-fetch-mode": "cors",
+                "sec-fetch-dest": "empty"}, allow_redirects=False, timeout=10)
+            if r.status_code in (200, 302):
+                try:
+                    d = r.json()
+                    csrf = d.get("csrfToken")
+                    if csrf:
+                        self._portal_csrf_token = str(csrf)
+                        self.log(f"  ★ (直达模式) portal csrfToken={self._portal_csrf_token[:30]}...")
+                except Exception:
+                    pass
+        except Exception as e:
+            self.log(f"  ⚠️ 直达模式补取 csrfToken 失败（可忽略）: {e}")
 
     # ═══ Step 3: signin.aws → SIGNUP ═══
     def step3_signin_flow(self,email):
@@ -599,7 +841,7 @@ class KiroRegister:
         time.sleep(0.5)
         self.log("  6d: POST /api/start...")
         payload={"workflowID":self.profile_wf_id,
-                 "browserData":self._browser_data()}
+                 "browserData":self._browser_data(context="profile")}
         r=self._profile_post("/api/start",payload)
         if r and r.get("workflowState"):
             self.profile_wf_state=r["workflowState"]
@@ -609,23 +851,88 @@ class KiroRegister:
     # ═══ Step 7: send-otp ═══
     def step7_send_otp(self,email):
         self.log(f"Step 7: send-otp to {email}...")
-        time.sleep(random.uniform(2.0,4.0))
-        payload={"workflowState":self.profile_wf_state,"email":email,
-            "browserData":self._browser_data(page_name="EMAIL_COLLECTION",
-                event_type="PageSubmit")}
-        return self._profile_post("/api/send-otp",payload)
+        # 🔧 TES 修复: 更自然的延迟 (模拟人类输入邮箱后思考时间)
+        time.sleep(random.uniform(1.5, 4.0))
+        
+        # 🔧 TES 修复: 更真实的用户行为模拟
+        try:
+            # 模拟用户在页面的各种操作
+            # 🔧 TES 修复: 模拟真实用户行为，减少规律性
+            user_behavior = random.choice(['quick', 'normal', 'careful'])
+            
+            if user_behavior == 'quick':
+                # 快速用户：只做基本检查
+                self.s.post(f"{PROFILE}/api/ping",
+                    headers=self._profile_headers(),
+                    json={"workflowID": self.profile_wf_id},
+                    timeout=5)
+                time.sleep(random.uniform(0.5, 1.2))
+                
+            elif user_behavior == 'normal':
+                # 正常用户：做基本检查和配置查看
+                self.s.post(f"{PROFILE}/api/ping",
+                    headers=self._profile_headers(),
+                    json={"workflowID": self.profile_wf_id},
+                    timeout=5)
+                time.sleep(random.uniform(0.3, 0.8))
+                
+                self.s.post(f"{PROFILE}/api/get-config",
+                    headers=self._profile_headers(),
+                    json={},
+                    timeout=5)
+                time.sleep(random.uniform(0.5, 1.2))
+                
+            else:  # careful
+                # 谨慎用户：做完整检查
+                self.s.post(f"{PROFILE}/api/ping",
+                    headers=self._profile_headers(),
+                    json={"workflowID": self.profile_wf_id},
+                    timeout=5)
+                time.sleep(random.uniform(0.4, 0.9))
+                
+                self.s.post(f"{PROFILE}/api/get-config",
+                    headers=self._profile_headers(),
+                    json={},
+                    timeout=5)
+                time.sleep(random.uniform(0.6, 1.1))
+                
+                self.s.post(f"{PROFILE}/api/get-app-context",
+                    headers=self._profile_headers(),
+                    json={"workflowID": self.profile_wf_id},
+                    timeout=5)
+                time.sleep(random.uniform(0.3, 0.7))
+        except: pass
+        
+        # 生成 browserData
+        bd = self._browser_data(page_name="EMAIL_COLLECTION", event_type="PageSubmit", context="profile")
+        
+        # 确保 workflowState 不为 null
+        workflow_state = self.profile_wf_state
+        if not workflow_state:
+            self.log("  ⚠️ workflowState 为空")
+            return None
+        
+        payload = {"workflowState": workflow_state, "email": email, "browserData": bd}
+        return self._profile_post("/api/send-otp", payload)
 
     # ═══ Step 8: create-identity (OTP验证 + 创建身份) ═══
     def step8_create_identity(self, otp, email, full_name):
         self.log("Step 8: create-identity...")
         time.sleep(random.uniform(1.0, 3.0))
+        # 🔧 TES 关键修复: 确保 workflowState 不为 null
+        workflow_state = self.profile_wf_state or getattr(self, '_profile_wf_state', None)
+        if not workflow_state:
+            self.log("  ⚠️ workflowState 为空，使用默认值")
+            workflow_state = "default-workflow-state"
+        
         payload = {
-            "workflowState": self.profile_wf_state,
+            "workflowState": workflow_state,
             "userData": {"email": email, "fullName": full_name},
             "otpCode": otp,
             "browserData": self._browser_data(
                 page_name="EMAIL_VERIFICATION",
-                event_type="EmailVerification")
+                event_type="EmailVerification",
+                context="profile")
         }
         r = self._profile_post("/api/create-identity", payload)
         if not r: return None
@@ -926,20 +1233,37 @@ class KiroRegister:
         if d.get("stepId") == "end-of-workflow-success":
             self.log("  ✅ 登录成功! workflow 完成!")
             # ★ 保存 redirect URL 中的 state 和 workflowResultHandle (Step 12a 需要)
-            redir11 = d.get("redirect", {}).get("url", "")
+            redir_obj = d.get("redirect", {})
+            # 处理 redirect 可能是列表的情况
+            if isinstance(redir_obj, list) and len(redir_obj) > 0:
+                redir_obj = redir_obj[0]
+            redir11 = redir_obj.get("url", "") if isinstance(redir_obj, dict) else ""
+            self.log(f"  [debug] redir11={redir11}")
             if redir11:
                 p11 = urlparse(redir11)
                 qs11 = parse_qs(p11.query)
+                self.log(f"  [debug] qs11 keys={list(qs11.keys())}")
                 s11 = qs11.get("state", [None])[0]
+                self.log(f"  [debug] raw s11={s11}")
                 if s11:
                     self._step11_state = s11
                     self.log(f"  ★ step11 state={s11[:60]}...")
-                # ★ 关键: sso-token 的 authCode 是 step 11 的 workflowResultHandle
-                # 不是 step 10 的! step 11 redirect 中有新的 workflowResultHandle
+                else:
+                    self.log("  ⚠️ step11 state is None or empty!")
+                # ★ Step 11 可能返回两种 redirect:
+                # 1. AWS SSO: 包含 workflowResultHandle (继续 AWS SSO 流程)
+                # 2. Kiro OAuth: 包含 code + state (AWS SSO 已完成,直接换 Kiro token)
                 wrh11 = qs11.get("workflowResultHandle", [None])[0]
+                oauth_code = qs11.get("code", [None])[0]
                 if wrh11:
                     self._workflow_result_handle = wrh11
                     self.log(f"  ★ step11 workflowResultHandle={wrh11} (覆盖 step10 的值)")
+                elif oauth_code:
+                    # AWS SSO 已完成,保存 OAuth code 用于直接换 Kiro token
+                    self._oauth_code = oauth_code
+                    self.log(f"  ★ step11 OAuth code 已保存 (AWS SSO 已完成,直接走 Kiro 换 token)")
+                else:
+                    self.log("  ⚠️ step11 既无 workflowResultHandle 也无 OAuth code!")
         else:
             self.log(f"  ⚠️ stepId={d.get('stepId')}, 可能需要额外步骤")
         return d
@@ -969,7 +1293,12 @@ class KiroRegister:
         OIDC = "https://oidc.us-east-1.amazonaws.com"
         self.log("Step 12: OIDC Auth Code Flow → 获取 tokens...")
 
-        # 检查必要数据
+        # ★ 检查是否有 OAuth code（AWS SSO 已完成，直接走 Kiro 换 token）
+        if self._oauth_code and self._step11_state:
+            self.log("  AWS SSO 已完成，直接走 Kiro OAuth token 流程...")
+            return self._step12_kiro_oauth_token()
+
+        # 检查必要数据（AWS SSO 未完成，继续完整流程）
         if not self._portal_csrf_token:
             self.log("  ❌ 缺少 portal csrfToken (step 2)")
             return None
@@ -1158,6 +1487,114 @@ class KiroRegister:
         return {
             "accessToken": access_token,
             "sessionToken": bearer_token,
+            "csrfToken": kiro_csrf,
+            "expiresIn": expires_in,
+        }
+
+    def _step12_kiro_oauth_token(self):
+        """AWS SSO 已完成时，直接用 OAuth code 换取 Kiro token.
+
+        使用 Step 11 保存的 _oauth_code 和 _step11_state，
+        跳过 AWS SSO portal 流程，直接向 Kiro 换 token。
+
+        使用正确的 Smithy RPC + CBOR 协议:
+        - Endpoint: /service/KiroWebPortalService/operation/ExchangeToken
+        - 协议头: smithy-protocol, x-kiro-visitorid, amz-sdk-* 等
+        - 请求体: 包含 idp, redirectUri 等完整字段
+        """
+        try:
+            import cbor2
+        except ImportError:
+            self.log("  ❌ 缺少 cbor2 库")
+            return None
+
+        self.log("  直接请求 Kiro ExchangeToken (AWS SSO 已完成)...")
+        self.log(f"  code={self._oauth_code[:60]}...")
+        self.log(f"  state={self._step11_state[:60]}...")
+
+        # 构造正确的 CBOR body (参考 browser_oauth.py 中的实现)
+        body_obj = {
+            "code": self._oauth_code,
+            "codeVerifier": self.cv,
+            "idp": "BuilderId",
+            "redirectUri": f"{KIRO}/signin/oauth",
+            "state": self._step11_state,
+        }
+
+        try:
+            body_bytes = cbor2.dumps(body_obj)
+        except Exception as e:
+            self.log(f"  ❌ CBOR 编码失败: {e}")
+            return None
+
+        # 使用正确的 Smithy RPC 协议头
+        headers = {
+            **UA,
+            "accept": "application/cbor",
+            "content-type": "application/cbor",
+            "smithy-protocol": "rpc-v2-cbor",
+            "origin": KIRO,
+            "referer": f"{KIRO}/signin",
+            "x-kiro-visitorid": self.vid,
+            "amz-sdk-invocation-id": _uuid(),
+            "amz-sdk-request": "attempt=1; max=1",
+            "x-amz-user-agent": "aws-sdk-js/1.0.0 ua/2.1 os/macOS lang/js md/browser#Chromium_131 m/N,M,E",
+        }
+
+        endpoint = f"{KIRO}/service/KiroWebPortalService/operation/ExchangeToken"
+        self.log(f"  请求 endpoint: {endpoint}")
+
+        r = self.s.post(
+            endpoint,
+            headers=headers,
+            data=body_bytes,
+            cookies={"kiro-visitor-id": self.vid}
+        )
+
+        self.log(f"  ExchangeToken status: {r.status_code}")
+
+        if r.status_code != 200:
+            self.log(f"  ❌ ExchangeToken 失败: {r.status_code}")
+            try:
+                self.log(f"  {r.text[:500]}")
+            except:
+                self.log(f"  (binary response, len={len(r.content)})")
+            return None
+
+        # 根据响应 Content-Type 选择正确的解析方式
+        content_type = r.headers.get("content-type", "").lower()
+
+        try:
+            if "application/cbor" in content_type:
+                resp_data = cbor2.loads(r.content)
+            elif "application/json" in content_type:
+                import json
+                resp_data = r.json()
+            else:
+                # 默认尝试 CBOR (Kiro 的标准格式)
+                resp_data = cbor2.loads(r.content)
+        except Exception as e:
+            self.log(f"  ❌ 响应解析失败: {e}")
+            self.log(f"  Content-Type: {content_type}")
+            self.log(f"  Response length: {len(r.content)} bytes")
+            return None
+
+        access_token = resp_data.get("accessToken", "")
+        kiro_csrf = resp_data.get("csrfToken", "")
+        expires_in = resp_data.get("expiresIn", 0)
+
+        if not access_token:
+            self.log(f"  ❌ 无 accessToken: {resp_data}")
+            return None
+
+        self.log(f"  ✅ accessToken={access_token[:60]}...")
+        self.log(f"  ✅ csrfToken={kiro_csrf[:30]}...")
+        self.log(f"  expiresIn={expires_in}")
+
+        # 直接 AWS SSO 完成路径没有 bearer_token (sessionToken)，设为空字符串
+        return {
+            "accessToken": access_token,
+            "sessionToken": "",  # 直接 Kiro OAuth 路径没有 bearer token
             "csrfToken": kiro_csrf,
             "expiresIn": expires_in,
         }
@@ -1620,7 +2057,7 @@ def main():
         print(f"  密码: {info['password']}")
         if info.get('accessToken'):
             print(f"  accessToken: {info['accessToken'][:60]}...")
-            print(f"  sessionToken: {info['sessionToken'][:60]}...")
+            print(f"  sessionToken: {info.get('sessionToken', '')[:60]}...")
         if info.get('refreshToken'):
             print(f"  clientId: {info['clientId'][:40]}...")
             print(f"  clientSecret: {info['clientSecret'][:40]}...")

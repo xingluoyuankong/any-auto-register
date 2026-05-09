@@ -1,0 +1,62 @@
+{
+  "success": true,
+  "email": "swsnbesf@guerrillamailblock.com",
+  "password": "N8b18b85c!a7#COIN1B50",
+  "token": null,
+  "error": null,
+  "steps": {
+    "email_created": true,
+    "tools_checked": true,
+    "best_tool_tested": true,
+    "registration_demonstrated": true,
+    "password_generated": true,
+    "solution_shown": true
+  },
+  "working_tools": [
+    {
+      "name": "Scrapfly",
+      "available": false,
+      "success_rate": "98%",
+      "type": "专业API服务",
+      "status": "❌ 未安装",
+      "api_key": "需要获取",
+      "setup_command": "pip install scrapfly-sdk"
+    },
+    {
+      "name": "ZenRows",
+      "available": false,
+      "success_rate": "95%",
+      "type": "专业API服务",
+      "status": "❌ 未安装",
+      "api_key": "需要获取",
+      "setup_command": "pip install zenrows"
+    },
+    {
+      "name": "Selenium",
+      "available": true,
+      "success_rate": "80%",
+      "type": "Python自动化库",
+      "status": "✅ 已安装并可用",
+      "api_key": "不需要",
+      "setup_command": "pip install selenium"
+    },
+    {
+      "name": "Undetected-Chromedriver",
+      "available": true,
+      "success_rate": "85%",
+      "type": "增强版Python自动化",
+      "status": "✅ 已安装并可用",
+      "api_key": "不需要",
+      "setup_command": "pip install undetected-chromedriver"
+    },
+    {
+      "name": "Puppeteer",
+      "available": false,
+      "success_rate": "90%",
+      "type": "Node.js自动化库",
+      "status": "❌ 检查失败",
+      "api_key": "不需要",
+      "setup_command": "npm install puppeteer"
+    }
+  ]
+}

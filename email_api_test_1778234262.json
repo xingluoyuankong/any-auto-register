@@ -1,0 +1,35 @@
+[
+  {
+    "working": false,
+    "error": "('Connection aborted.', ConnectionAbortedError(10053, '你的主机中的软件中止了一个已建立的连接。', None, 10053, None))",
+    "email": null,
+    "name": "mailpoof"
+  },
+  {
+    "working": false,
+    "error": "创建邮箱失败: 403",
+    "name": "10minutemail"
+  },
+  {
+    "working": false,
+    "error": "获取邮箱ID失败: 403",
+    "name": "temp-mail"
+  },
+  {
+    "working": false,
+    "error": "检查邮件失败: 404",
+    "name": "maildrop"
+  },
+  {
+    "working": false,
+    "error": "创建邮箱失败: 404",
+    "name": "tempmail.plus"
+  },
+  {
+    "working": true,
+    "email": "nkpawqdj@guerrillamailblock.com",
+    "email_count": 0,
+    "error": null,
+    "name": "Guerrilla Mail"
+  }
+]

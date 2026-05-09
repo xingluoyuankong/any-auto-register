@@ -52,6 +52,26 @@ def build_otp_callback(
     wait_message: str = "等待验证码...",
     success_label: str = "验证码",
 ):
+    # 尝试使用增强的邮箱服务管理器
+    try:
+        from core.email.enhanced_mailbox_manager import build_enhanced_otp_callback as build_enhanced
+        enhanced_callback = build_enhanced(
+            ctx,
+            keyword=keyword,
+            timeout=timeout,
+            code_pattern=code_pattern,
+            wait_message=wait_message,
+            success_label=success_label,
+            platform_specific=True
+        )
+        if enhanced_callback:
+            return enhanced_callback
+    except ImportError:
+        ctx.log("[!] 增强邮箱服务管理器不可用，使用默认实现")
+    except Exception as e:
+        ctx.log(f"[!] 增强邮箱服务管理器初始化失败: {str(e)}")
+    
+    # 回退到原始实现
     mailbox = getattr(ctx.platform, "mailbox", None)
     mail_acct = getattr(ctx.identity, "mailbox_account", None)
     if not mailbox or not mail_acct:
@@ -59,15 +79,61 @@ def build_otp_callback(
 
     def otp_cb():
         ctx.log(wait_message)
-        kwargs = {"keyword": keyword, "before_ids": getattr(ctx.identity, "before_ids", set())}
-        if timeout is not None:
-            kwargs["timeout"] = timeout
-        if code_pattern:
-            kwargs["code_pattern"] = code_pattern
-        code = mailbox.wait_for_code(mail_acct, **kwargs)
-        if code:
-            ctx.log(f"{success_label}: {code}")
-        return code
+        
+        # 强化验证码获取策略
+        max_attempts = 3
+        base_timeout = timeout or 60
+        
+        for attempt in range(max_attempts):
+            try:
+                # 动态调整超时时间
+                current_timeout = base_timeout * (attempt + 1)
+                ctx.log(f"[*] 验证码获取尝试 {attempt + 1}/{max_attempts} (超时: {current_timeout}s)")
+                
+                # 多策略验证码提取
+                kwargs = {
+                    "keyword": keyword,
+                    "timeout": current_timeout,
+                }
+                
+                # 尝试不同的代码模式
+                code_patterns = []
+                
+                for pattern in code_patterns:
+                    kwargs["code_pattern"] = pattern
+                    try:
+                        code = mailbox.wait_for_code(mail_acct, **kwargs)
+                        if code:
+                            ctx.log(f"{success_label}: {code}")
+                            return code
+                    except Exception as e:
+                        ctx.log(f"[!] 模式 {pattern} 获取失败: {str(e)}")
+                        continue
+                
+                # 如果所有模式都失败，尝试无模式获取
+                try:
+                    kwargs_no_pattern = {"keyword": keyword, "timeout": current_timeout}
+                    code = mailbox.wait_for_code(mail_acct, **kwargs_no_pattern)
+                    if code:
+                        ctx.log(f"{success_label}: {code}")
+                        return code
+                except Exception as e:
+                    ctx.log(f"[!] 无模式获取失败: {str(e)}")
+                
+                # 短暂延迟后重试
+                if attempt < max_attempts - 1:
+                    ctx.log(f"[*] 等待 5 秒后重试...")
+                    import time
+                    time.sleep(5)
+                    
+            except Exception as e:
+                ctx.log(f"[!] 验证码获取尝试 {attempt + 1} 异常: {str(e)}")
+                if attempt < max_attempts - 1:
+                    import time
+                    time.sleep(3)
+        
+        ctx.log(f"[!] 验证码获取失败，已尝试 {max_attempts} 次")
+        return None
 
     return otp_cb
 

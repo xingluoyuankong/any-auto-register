@@ -1,0 +1,449 @@
+{
+  "total_tests": 23,
+  "successful_tests": 0,
+  "success_rate": 0.0,
+  "email_success": {
+    "10minutemail_api": {
+      "total": 2,
+      "success": 0
+    },
+    "tempmail_api": {
+      "total": 2,
+      "success": 0
+    },
+    "maildrop_api": {
+      "total": 1,
+      "success": 0
+    },
+    "custom_domains": {
+      "total": 2,
+      "success": 0
+    },
+    "gptmail_api": {
+      "total": 2,
+      "success": 0
+    },
+    "guerrillamail_api": {
+      "total": 14,
+      "success": 0
+    }
+  },
+  "captcha_success": {
+    "yescaptcha": {
+      "total": 15,
+      "success": 0
+    },
+    "2captcha": {
+      "total": 2,
+      "success": 0
+    },
+    "anticaptcha": {
+      "total": 2,
+      "success": 0
+    },
+    "custom_turnstile": {
+      "total": 2,
+      "success": 0
+    },
+    "capmonster": {
+      "total": 2,
+      "success": 0
+    }
+  },
+  "verification_success": {
+    "email_polling": {
+      "total": 15,
+      "success": 0
+    },
+    "sms_api": {
+      "total": 2,
+      "success": 0
+    },
+    "webhook": {
+      "total": 2,
+      "success": 0
+    },
+    "ai_ocr": {
+      "total": 2,
+      "success": 0
+    },
+    "manual_input": {
+      "total": 2,
+      "success": 0
+    }
+  },
+  "fingerprint_success": {
+    "chrome_136": {
+      "total": 20,
+      "success": 0
+    },
+    "chrome_133": {
+      "total": 3,
+      "success": 0
+    }
+  },
+  "best_config": null,
+  "all_results": [
+    {
+      "config": "10minutemail_api+yescaptcha+email_polling+chrome_136",
+      "success": false,
+      "email": null,
+      "password": null,
+      "token": null,
+      "error": "邮箱创建失败",
+      "steps": {},
+      "execution_time": 1.019731044769287,
+      "thread_id": 3
+    },
+    {
+      "config": "tempmail_api+yescaptcha+email_polling+chrome_136",
+      "success": false,
+      "email": null,
+      "password": null,
+      "token": null,
+      "error": "邮箱创建失败",
+      "steps": {},
+      "execution_time": 1.02659273147583,
+      "thread_id": 2
+    },
+    {
+      "config": "maildrop_api+yescaptcha+email_polling+chrome_136",
+      "success": false,
+      "email": null,
+      "password": null,
+      "token": null,
+      "error": "邮箱创建失败",
+      "steps": {},
+      "execution_time": 1.0271108150482178,
+      "thread_id": 4
+    },
+    {
+      "config": "custom_domains+yescaptcha+email_polling+chrome_136",
+      "success": false,
+      "email": "ksnjtuze@gmail.com",
+      "password": "Test7af04aee!A1#fm1XsT54",
+      "token": null,
+      "error": "注册提交失败",
+      "steps": {
+        "email_created": true,
+        "session_initialized": true,
+        "otp_sent": true,
+        "code_received": true,
+        "otp_verified": true
+      },
+      "execution_time": 2.592818021774292,
+      "thread_id": 5
+    },
+    {
+      "config": "gptmail_api+yescaptcha+email_polling+chrome_136",
+      "success": false,
+      "email": "imurray127@vcaspwa.shop",
+      "password": "Test17de103e!A1#UTwp0oQr",
+      "token": null,
+      "error": "注册提交失败",
+      "steps": {
+        "email_created": true,
+        "session_initialized": true,
+        "otp_sent": true,
+        "code_received": true,
+        "otp_verified": true
+      },
+      "execution_time": 5.657185792922974,
+      "thread_id": 1
+    },
+    {
+      "config": "guerrillamail_api+2captcha+email_polling+chrome_136",
+      "success": false,
+      "email": "lsmejpkw@guerrillamailblock.com",
+      "password": "Testb94a8a2f!A1#EzQ32PDe",
+      "token": null,
+      "error": "注册提交失败",
+      "steps": {
+        "email_created": true,
+        "session_initialized": true,
+        "otp_sent": true,
+        "code_received": true,
+        "otp_verified": true
+      },
+      "execution_time": 4.927418947219849,
+      "thread_id": 7
+    },
+    {
+      "config": "guerrillamail_api+yescaptcha+email_polling+chrome_136",
+      "success": false,
+      "email": "pwkzsfqq@guerrillamailblock.com",
+      "password": "Testba1c9c8e!A1#UzN2CAdo",
+      "token": null,
+      "error": "注册提交失败",
+      "steps": {
+        "email_created": true,
+        "session_initialized": true,
+        "otp_sent": true,
+        "code_received": true,
+        "otp_verified": true
+      },
+      "execution_time": 6.14775538444519,
+      "thread_id": 0
+    },
+    {
+      "config": "guerrillamail_api+yescaptcha+email_polling+chrome_136",
+      "success": false,
+      "email": "byzixcsv@guerrillamailblock.com",
+      "password": "Test2ba496d7!A1#HOZ_7PiS",
+      "token": null,
+      "error": "注册提交失败",
+      "steps": {
+        "email_created": true,
+        "session_initialized": true,
+        "otp_sent": true,
+        "code_received": true,
+        "otp_verified": true
+      },
+      "execution_time": 5.387902736663818,
+      "thread_id": 6
+    },
+    {
+      "config": "guerrillamail_api+anticaptcha+email_polling+chrome_136",
+      "success": false,
+      "email": "vogguqlc@guerrillamailblock.com",
+      "password": "Test5c720aa0!A1#kW10_lOr",
+      "token": null,
+      "error": "注册提交失败",
+      "steps": {
+        "email_created": true,
+        "session_initialized": true,
+        "otp_sent": true,
+        "code_received": true,
+        "otp_verified": true
+      },
+      "execution_time": 4.432044744491577,
+      "thread_id": 8
+    },
+    {
+      "config": "guerrillamail_api+custom_turnstile+email_polling+chrome_136",
+      "success": false,
+      "email": "pxzwjzng@guerrillamailblock.com",
+      "password": "Test142b87a3!A1#ojxb5dej",
+      "token": null,
+      "error": "注册提交失败",
+      "steps": {
+        "email_created": true,
+        "session_initialized": true,
+        "otp_sent": true,
+        "code_received": true,
+        "otp_verified": true
+      },
+      "execution_time": 3.609464168548584,
+      "thread_id": 10
+    },
+    {
+      "config": "guerrillamail_api+capmonster+email_polling+chrome_136",
+      "success": false,
+      "email": "fmnuhozd@guerrillamailblock.com",
+      "password": "Testf3d5f615!A1#GjwZsGqB",
+      "token": null,
+      "error": "注册提交失败",
+      "steps": {
+        "email_created": true,
+        "session_initialized": true,
+        "otp_sent": true,
+        "code_received": true,
+        "otp_verified": true
+      },
+      "execution_time": 4.140652418136597,
+      "thread_id": 9
+    },
+    {
+      "config": "guerrillamail_api+yescaptcha+sms_api+chrome_136",
+      "success": false,
+      "email": "mtwwbhli@guerrillamailblock.com",
+      "password": "Test994c5783!A1#4X9_b7QN",
+      "token": null,
+      "error": "注册提交失败",
+      "steps": {
+        "email_created": true,
+        "session_initialized": true,
+        "otp_sent": true,
+        "code_received": true,
+        "otp_verified": true
+      },
+      "execution_time": 3.4620988368988037,
+      "thread_id": 12
+    },
+    {
+      "config": "guerrillamail_api+yescaptcha+email_polling+chrome_136",
+      "success": false,
+      "email": "mkiysbwy@guerrillamailblock.com",
+      "password": "Test6adbf956!A1#rXhbJc3o",
+      "token": null,
+      "error": "注册提交失败",
+      "steps": {
+        "email_created": true,
+        "session_initialized": true,
+        "otp_sent": true,
+        "code_received": true,
+        "otp_verified": true
+      },
+      "execution_time": 4.14183783531189,
+      "thread_id": 11
+    },
+    {
+      "config": "guerrillamail_api+yescaptcha+webhook+chrome_136",
+      "success": false,
+      "email": "dgpjpgjb@guerrillamailblock.com",
+      "password": "Test53c9bc7c!A1#cvHsUDg_",
+      "token": null,
+      "error": "注册提交失败",
+      "steps": {
+        "email_created": true,
+        "session_initialized": true,
+        "otp_sent": true,
+        "code_received": true,
+        "otp_verified": true
+      },
+      "execution_time": 4.546797752380371,
+      "thread_id": 13
+    },
+    {
+      "config": "guerrillamail_api+yescaptcha+ai_ocr+chrome_136",
+      "success": false,
+      "email": "aaiypmjf@guerrillamailblock.com",
+      "password": "Test7779021d!A1#-LOg1Bz2",
+      "token": null,
+      "error": "注册提交失败",
+      "steps": {
+        "email_created": true,
+        "session_initialized": true,
+        "otp_sent": true,
+        "code_received": true,
+        "otp_verified": true
+      },
+      "execution_time": 4.254996299743652,
+      "thread_id": 15
+    },
+    {
+      "config": "guerrillamail_api+yescaptcha+manual_input+chrome_136",
+      "success": false,
+      "email": "bmmhdoxd@guerrillamailblock.com",
+      "password": "Test331259d9!A1#69wYH5vl",
+      "token": null,
+      "error": "注册提交失败",
+      "steps": {
+        "email_created": true,
+        "session_initialized": true,
+        "otp_sent": true,
+        "code_received": true,
+        "otp_verified": true
+      },
+      "execution_time": 4.570432424545288,
+      "thread_id": 14
+    },
+    {
+      "config": "guerrillamail_api+yescaptcha+email_polling+chrome_133",
+      "success": false,
+      "email": "ncxorxuw@guerrillamailblock.com",
+      "password": "Test442216dc!A1#tMdNMtH6",
+      "token": null,
+      "error": "注册提交失败",
+      "steps": {
+        "email_created": true,
+        "session_initialized": true,
+        "otp_sent": true,
+        "code_received": true,
+        "otp_verified": true
+      },
+      "execution_time": 4.258072376251221,
+      "thread_id": 17
+    },
+    {
+      "config": "tempmail_api+capmonster+webhook+chrome_133",
+      "success": false,
+      "email": null,
+      "password": null,
+      "token": null,
+      "error": "邮箱创建失败",
+      "steps": {},
+      "execution_time": 0.0010042190551757812,
+      "thread_id": 21
+    },
+    {
+      "config": "10minutemail_api+anticaptcha+ai_ocr+chrome_136",
+      "success": false,
+      "email": null,
+      "password": null,
+      "token": null,
+      "error": "邮箱创建失败",
+      "steps": {},
+      "execution_time": 0.0,
+      "thread_id": 22
+    },
+    {
+      "config": "guerrillamail_api+yescaptcha+email_polling+chrome_136",
+      "success": false,
+      "email": "lgnhkxex@guerrillamailblock.com",
+      "password": "Testd0b5bce4!A1#87aD3goO",
+      "token": null,
+      "error": "注册提交失败",
+      "steps": {
+        "email_created": true,
+        "session_initialized": true,
+        "otp_sent": true,
+        "code_received": true,
+        "otp_verified": true
+      },
+      "execution_time": 5.111314296722412,
+      "thread_id": 16
+    },
+    {
+      "config": "custom_domains+custom_turnstile+manual_input+chrome_136",
+      "success": false,
+      "email": "tiyyjs98@outlook.com",
+      "password": "Test262f1183!A1#QTF3ss3X",
+      "token": null,
+      "error": "注册提交失败",
+      "steps": {
+        "email_created": true,
+        "session_initialized": true,
+        "otp_sent": true,
+        "code_received": true,
+        "otp_verified": true
+      },
+      "execution_time": 2.5267882347106934,
+      "thread_id": 20
+    },
+    {
+      "config": "guerrillamail_api+yescaptcha+email_polling+chrome_136",
+      "success": false,
+      "email": "cxjqxohp@guerrillamailblock.com",
+      "password": "Test32a84609!A1#Vrro9G3o",
+      "token": null,
+      "error": "注册提交失败",
+      "steps": {
+        "email_created": true,
+        "session_initialized": true,
+        "otp_sent": true,
+        "code_received": true,
+        "otp_verified": true
+      },
+      "execution_time": 4.667658567428589,
+      "thread_id": 18
+    },
+    {
+      "config": "gptmail_api+2captcha+sms_api+chrome_133",
+      "success": false,
+      "email": "arussell625@794613.accesscam.org",
+      "password": "Test79cb669b!A1#1mDO2BNs",
+      "token": null,
+      "error": "注册提交失败",
+      "steps": {
+        "email_created": true,
+        "session_initialized": true,
+        "otp_sent": true,
+        "code_received": true,
+        "otp_verified": true
+      },
+      "execution_time": 4.754995584487915,
+      "thread_id": 19
+    }
+  ]
+}

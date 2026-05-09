@@ -1,7 +1,7 @@
-"""通用 HTTP 客户端 - 基于 curl_cffi，支持代理、重试、会话管理"""
+"""通用 HTTP 客户端 - 支持代理、重试、会话管理"""
 """
 HTTP 客户端封装
-基于 curl_cffi 的 HTTP 请求封装，支持代理和错误处理
+基于 requests/curl_cffi 的 HTTP 请求封装，支持代理和错误处理
 """
 
 import time
@@ -10,8 +10,17 @@ from typing import Optional, Dict, Any, Union, Tuple
 from dataclasses import dataclass
 import logging
 
-from curl_cffi import requests as cffi_requests
-from curl_cffi.requests import Session, Response
+# ★ 修复 Windows curl_cffi TLS 错误: 尝试导入 curl_cffi，失败则回退到标准 requests
+USE_CURL_CFFI = False
+try:
+    from curl_cffi import requests as cffi_requests
+    from curl_cffi.requests import Session, Response
+    USE_CURL_CFFI = True
+except Exception as e:
+    logging.getLogger(__name__).warning(f"curl_cffi 导入失败 ({e})，将使用标准 requests 库")
+    import requests as cffi_requests
+    from requests import Session, Response
+    USE_CURL_CFFI = False
 
 
 
@@ -74,12 +83,36 @@ class HTTPClient:
     def session(self) -> Session:
         """获取会话对象（单例）"""
         if self._session is None:
-            self._session = Session(
-                proxies=self.proxies,
-                impersonate=self.config.impersonate,
-                verify=self.config.verify_ssl,
-                timeout=self.config.timeout
-            )
+            # ★ 修复: 根据是否使用 curl_cffi 创建 Session
+            if USE_CURL_CFFI:
+                try:
+                    self._session = Session(
+                        proxies=self.proxies,
+                        impersonate=self.config.impersonate,
+                        verify=self.config.verify_ssl,
+                        timeout=self.config.timeout
+                    )
+                except Exception as e:
+                    logging.getLogger(__name__).warning(f"curl_cffi Session 创建失败 ({e})，回退到标准 requests")
+                    self._session = cffi_requests.Session()
+                    # ★ 增加连接池大小，支持高并发（仅标准requests）
+                    from requests.adapters import HTTPAdapter
+                    adapter = HTTPAdapter(pool_connections=100, pool_maxsize=100)
+                    self._session.mount("http://", adapter)
+                    self._session.mount("https://", adapter)
+                    if self.proxies:
+                        self._session.proxies.update(self.proxies)
+                    self._session.verify = self.config.verify_ssl
+            else:
+                self._session = cffi_requests.Session()
+                # ★ 增加连接池大小，支持高并发
+                from requests.adapters import HTTPAdapter
+                adapter = HTTPAdapter(pool_connections=100, pool_maxsize=100)
+                self._session.mount("http://", adapter)
+                self._session.mount("https://", adapter)
+                if self.proxies:
+                    self._session.proxies.update(self.proxies)
+                self._session.verify = self.config.verify_ssl
         return self._session
 
     def request(

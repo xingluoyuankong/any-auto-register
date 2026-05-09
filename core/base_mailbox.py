@@ -6,9 +6,24 @@ import logging
 import re
 from urllib.parse import urlencode, urlparse
 
+import requests
+from requests.adapters import HTTPAdapter
+
 logger = logging.getLogger(__name__)
 
 from core.tls import insecure_request, mark_session_insecure, suppress_insecure_request_warning
+
+
+def _create_high_concurrency_session(proxy: dict | None = None) -> requests.Session:
+    """创建支持高并发的 Session，连接池大小为100"""
+    s = requests.Session()
+    adapter = HTTPAdapter(pool_connections=100, pool_maxsize=100)
+    s.mount("http://", adapter)
+    s.mount("https://", adapter)
+    if proxy:
+        s.proxies.update(proxy)
+    mark_session_insecure(s)
+    return s
 
 # ── 邮箱服务默认 API 地址（统一维护，需要时在此修改） ──
 DEFAULT_LAOUDO_API_URL = "https://laoudo.com/api/email"
@@ -46,6 +61,43 @@ class BaseMailbox(ABC):
                       timeout: int = 120, before_ids: set = None) -> str:
         """等待并返回验证链接。默认由具体 provider 自行实现。"""
         raise NotImplementedError(f"{self.__class__.__name__} 暂不支持 wait_for_link()")
+
+    def _extract_verification_code_grok(self, content: str) -> str:
+        """从邮件内容提取验证码 (grok-register-main 策略)"""
+        if not content:
+            return None
+
+        import re
+
+        # 清理 HTML
+        clean_text = re.sub(r"<[^>]+>", " ", content)
+        clean_text = re.sub(r"\s+", " ", clean_text)
+
+        # 策略1：HTML 专用样式 (OpenAI/ChatGPT)
+        m = re.search(r"background-color:\s*#F3F3F3[^>]*>[\s\S]*?(\d{6})[\s\S]*?</p>", content)
+        if m:
+            return m.group(1)
+
+        # 策略2：xAI 格式 (3-3 或 4-4，如 FI5-INK 或 ABCD-1234)
+        # 先尝试找有上下文暗示的（优先级最高）
+        m = re.search(r"(?:code|confirmation|验证码|validate|below)[:\s]+([A-Z0-9]{3,4}-[A-Z0-9]{3,4})", clean_text, re.I)
+        if m:
+            return m.group(1).upper()
+
+        # 策略3：放宽限制的连字符格式 (只要符合 3-3/4-4 且不是 HTML 实体)
+        candidates = re.findall(r"([A-Z0-9]{3,4}-[A-Z0-9]{3,4})", clean_text)
+        for cand in candidates:
+            if not re.search(r"[#&]", cand):  # 简单排除 HTML 实体干扰
+                return cand.upper()
+
+        # 策略4：通用 6位数字 (OpenAI 其它模板)
+        for pat in [r">\s*(\d{6})\s*<", r"(?<![#&])\b(\d{6})\b"]:
+            codes = re.findall(pat, content)
+            for code in codes:
+                if code != "177010":
+                    return code
+
+        return None
 
 
 class FallbackMailbox(BaseMailbox):
@@ -242,6 +294,13 @@ def _create_local_ms_pool(extra: dict, proxy: str | None) -> 'BaseMailbox':
     )
 
 
+def _create_gptmail(extra: dict, proxy: str | None) -> 'BaseMailbox':
+    return GptMailMailbox(
+        api_base=extra.get("gptmail_api_base", ""),
+        proxy=proxy,
+    )
+
+
 def _create_laoudo(extra: dict, proxy: str | None) -> 'BaseMailbox':
     return LaoudoMailbox(
         auth_token=extra.get("laoudo_auth", ""),
@@ -259,6 +318,90 @@ def _create_generic_http(extra: dict, proxy: str | None, *, pipeline_config: dic
     )
 
 
+def _create_guerrillamail(extra: dict, proxy: str | None) -> 'BaseMailbox':
+    api_url = extra.get("guerrillamail_api_url", "")
+    return GuerrillaMailbox(proxy=proxy, api_url=api_url)
+
+
+def _create_mail_tm(extra: dict, proxy: str | None) -> 'BaseMailbox':
+    api_url = extra.get("mailtm_api_url", "")
+    password = extra.get("mailtm_password", "")
+    return MailTmMailbox(proxy=proxy, api_url=api_url, password=password)
+
+
+def _create_dropmail_me(extra: dict, proxy: str | None) -> 'BaseMailbox':
+    api_token = extra.get("dropmail_api_token", "")
+    api_url = extra.get("dropmail_api_url", "")
+    return DropMailMeMailbox(proxy=proxy, api_token=api_token, api_url=api_url)
+
+
+def _create_catchmail_io(extra: dict, proxy: str | None) -> 'BaseMailbox':
+    api_url = extra.get("catchmail_api_url", "")
+    domain = extra.get("catchmail_domain", "")
+    return CatchmailIoMailbox(proxy=proxy, api_url=api_url, domain=domain)
+
+
+def _create_onesecmail(extra: dict, proxy: str | None) -> 'BaseMailbox':
+    from providers.mailbox.onesecmail import OneSecMailMailbox
+    domain = extra.get("onesecmail_domain", "")
+    return OneSecMailMailbox(proxy=proxy, domain=domain or None)
+
+
+def _create_tempmail_so(extra: dict, proxy: str | None) -> 'BaseMailbox':
+    from providers.mailbox.tempmail_so import TempMailSoMailbox
+    api_key = extra.get("tempmail_so_api_key", "")
+    domain = extra.get("tempmail_so_domain", "")
+    return TempMailSoMailbox(proxy=proxy, api_key=api_key or None, domain=domain or None)
+
+
+def _create_fakemail_net(extra: dict, proxy: str | None) -> 'BaseMailbox':
+    from providers.mailbox.fakemail_net import FakeMailNetMailbox
+    return FakeMailNetMailbox(proxy=proxy)
+
+
+def _create_nada_email(extra: dict, proxy: str | None) -> 'BaseMailbox':
+    from providers.mailbox.nada_email import NadaEmailMailbox
+    domain = extra.get("nada_email_domain", "")
+    return NadaEmailMailbox(proxy=proxy, domain=domain or None)
+
+
+def _create_linshigmail(extra: dict, proxy: str | None) -> 'BaseMailbox':
+    from providers.mailbox.linshigmail import LinshiGmailMailbox
+    service = extra.get("linshigmail_service", "linshigmail")
+    domain = extra.get("linshigmail_domain", "")
+    return LinshiGmailMailbox(service=service, proxy=proxy, domain=domain or None)
+
+
+def _create_tempmail_org(extra: dict, proxy: str | None) -> 'BaseMailbox':
+    from providers.mailbox.tempmail_org import TempMailOrgMailbox
+    domain = extra.get("tempmail_org_domain", "")
+    return TempMailOrgMailbox(proxy=proxy, domain=domain or None)
+
+
+def _create_guerrilla_mail(extra: dict, proxy: str | None) -> 'BaseMailbox':
+    from providers.mailbox.guerrilla_mail import GuerrillaMailMailbox
+    domain = extra.get("guerrilla_mail_domain", "")
+    return GuerrillaMailMailbox(proxy=proxy, domain=domain or None)
+
+
+def _create_mailpoof(extra: dict, proxy: str | None) -> 'BaseMailbox':
+    from providers.mailbox.mailpoof import MailPoofMailbox
+    domain = extra.get("mailpoof_domain", "")
+    return MailPoofMailbox(proxy=proxy, domain=domain or None)
+
+
+def _create_tempmail_plus(extra: dict, proxy: str | None) -> 'BaseMailbox':
+    from providers.mailbox.tempmail_plus import TempMailPlusMailbox
+    domain = extra.get("tempmail_plus_domain", "")
+    return TempMailPlusMailbox(proxy=proxy, domain=domain or None)
+
+
+def _create_tempmail_io(extra: dict, proxy: str | None) -> 'BaseMailbox':
+    from providers.mailbox.tempmail_io import TempMailIoMailbox
+    domain = extra.get("tempmail_io_domain", "")
+    return TempMailIoMailbox(proxy=proxy, domain=domain or None)
+
+
 MAILBOX_FACTORY_REGISTRY = {
     "generic_http_mailbox": _create_generic_http,
     "tempmail_lol_api": _create_tempmail,
@@ -272,6 +415,8 @@ MAILBOX_FACTORY_REGISTRY = {
     "testmail_api": _create_testmail,
     "local_ms_pool": _create_local_ms_pool,
     "laoudo_api": _create_laoudo,
+    "gptmail_api": _create_gptmail,
+    "guerrillamail_api": _create_guerrillamail,
     # backward-compat fallback
     "generic_http": _create_generic_http,
     "tempmail_lol": _create_tempmail,
@@ -283,6 +428,33 @@ MAILBOX_FACTORY_REGISTRY = {
     "testmail": _create_testmail,
     "local_ms": _create_local_ms_pool,
     "laoudo": _create_laoudo,
+    "gptmail": _create_gptmail,
+    "mailtm_api": _create_mail_tm,
+    "mailtm": _create_mail_tm,
+    "dropmail_me_api": _create_dropmail_me,
+    "dropmail": _create_dropmail_me,
+    "catchmail_io_api": _create_catchmail_io,
+    "catchmail": _create_catchmail_io,
+    "onesecmail_api": _create_onesecmail,
+    "onesecmail": _create_onesecmail,
+    "tempmail_so_api": _create_tempmail_so,
+    "tempmail_so": _create_tempmail_so,
+    "fakemail_net_api": _create_fakemail_net,
+    "fakemail_net": _create_fakemail_net,
+    "nada_email_api": _create_nada_email,
+    "nada_email": _create_nada_email,
+    "linshigmail_api": _create_linshigmail,
+    "linshigmail": _create_linshigmail,
+    "tempmail_org_api": _create_tempmail_org,
+    "tempmail_org": _create_tempmail_org,
+    "guerrilla_mail_api": _create_guerrilla_mail,
+    "guerrilla_mail": _create_guerrilla_mail,
+    "mailpoof_api": _create_mailpoof,
+    "mailpoof": _create_mailpoof,
+    "tempmail_plus_api": _create_tempmail_plus,
+    "tempmail_plus": _create_tempmail_plus,
+    "tempmail_io_api": _create_tempmail_io,
+    "tempmail_io": _create_tempmail_io,
 }
 
 
@@ -575,6 +747,7 @@ class TempMailLolMailbox(BaseMailbox):
             email=self._email,
             account_id=self._token,
             extra={
+                "mailbox_provider_key": "tempmail_lol_api",
                 "provider_resource": {
                     "provider_type": "mailbox",
                     "provider_name": "tempmail_lol",
@@ -618,9 +791,11 @@ class TempMailLolMailbox(BaseMailbox):
                     text = mail.get("subject", "") + " " + mail.get("body", "") + " " + mail.get("html", "")
                     if keyword and keyword.lower() not in text.lower():
                         continue
-                    m = re.search(code_pattern or r'(?<!#)(?<!\d)(\d{6})(?!\d)', text)
-                    if m:
-                        return m.group(1) if m.groups() else m.group(0)
+
+                    # 使用 grok-register-main 的灵活验证码提取策略
+                    code = self._extract_verification_code_grok(text)
+                    if code:
+                        return code
             except Exception:
                 pass
             time.sleep(3)
@@ -785,6 +960,7 @@ class TempMailWebMailbox(BaseMailbox):
             email=address,
             account_id=token,
             extra={
+                "mailbox_provider_key": "tempmail_web_api",
                 "provider_resource": {
                     "provider_type": "mailbox",
                     "provider_name": "tempmail_web",
@@ -1220,11 +1396,7 @@ class MoeMailMailbox(BaseMailbox):
         self._password = self._configured_password
 
     def _new_session(self):
-        import requests
-
-        s = requests.Session()
-        s.proxies = self.proxy
-        mark_session_insecure(s)
+        s = _create_high_concurrency_session(self.proxy)
         ua = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36"
         s.headers.update({"user-agent": ua, "origin": self.api, "referer": f"{self.api}/zh-CN/login"})
         return s
@@ -1388,6 +1560,7 @@ class MoeMailMailbox(BaseMailbox):
             email=self._email,
             account_id=str(email_id),
             extra={
+                "mailbox_provider_key": "moemail_api",
                 "provider_account": {
                     "provider_type": "mailbox",
                     "provider_name": "moemail",
@@ -1864,6 +2037,7 @@ class DDGEmailMailbox(BaseMailbox):
             email=email,
             account_id=address,
             extra={
+                "mailbox_provider_key": "ddg_email_api",
                 "provider_resource": {
                     "provider_type": "mailbox",
                     "provider_name": "ddg_email",
@@ -1979,3 +2153,958 @@ class DDGEmailMailbox(BaseMailbox):
                       timeout: int = 120, before_ids: set = None,
                       code_pattern: str = None) -> str:
         return self._imap_search_code(account.email, timeout, code_pattern)
+
+
+# ─────────────────────────────────────────────────────────────
+# GptMailMailbox — GPTMail (mail.chatgpt.org.uk) 临时邮箱
+# 适配自 grok-register-main/email_register.py 的 Codex 版本实现
+# 流程: GET 首页(获取 gm_sid) → POST /api/inbox-token → GET /api/generate-email
+#       轮询: GET /api/emails → GET /api/email/{id}
+# ─────────────────────────────────────────────────────────────
+class GptMailMailbox(BaseMailbox):
+    """GPTMail (mail.chatgpt.org.uk) 临时邮箱服务。
+    自动创建邮箱并轮询收件。支持6位数字码和字母数字混合码（兼容 xAI 等）。
+    配置项: gptmail_api_base (默认 https://mail.chatgpt.org.uk)
+    """
+
+    DEFAULT_API_BASE = "https://mail.chatgpt.org.uk"
+
+    _CHROME_PROFILES = [
+        {
+            "impersonate": "chrome131",
+            "ua": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                   "(KHTML, like Gecko) Chrome/131.0.6778.140 Safari/537.36"),
+            "sec_ch_ua": '"Google Chrome";v="131", "Chromium";v="131", "Not_A Brand";v="24"',
+        },
+        {
+            "impersonate": "chrome133a",
+            "ua": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                   "(KHTML, like Gecko) Chrome/133.0.6943.98 Safari/537.36"),
+            "sec_ch_ua": '"Not(A:Brand";v="99", "Google Chrome";v="133", "Chromium";v="133"',
+        },
+        {
+            "impersonate": "chrome136",
+            "ua": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                   "(KHTML, like Gecko) Chrome/136.0.7103.92 Safari/537.36"),
+            "sec_ch_ua": '"Chromium";v="136", "Google Chrome";v="136", "Not.A/Brand";v="99"',
+        },
+    ]
+
+    def __init__(self, api_base: str = "", proxy: str = None):
+        import random
+        self.api_base = (api_base or self.DEFAULT_API_BASE).rstrip("/")
+        self.proxy = str(proxy or "").strip() or None
+        self._profile = random.choice(self._CHROME_PROFILES)
+        self._session = None  # 延迟创建
+
+    def _make_session(self):
+        try:
+            from curl_cffi import requests as curl_requests
+            sess = curl_requests.Session(impersonate=self._profile["impersonate"])
+        except ImportError:
+            import requests
+            sess = requests.Session()
+        if self.proxy:
+            p = self.proxy if "://" in self.proxy else f"http://{self.proxy}"
+            sess.proxies = {"http": p, "https": p}
+        sess.verify = False
+        return sess
+
+    def _ensure_session(self):
+        if self._session is None:
+            self._session = self._make_session()
+        return self._session
+
+    def _base_headers(self) -> dict:
+        return {
+            "User-Agent": self._profile["ua"],
+            "Accept": "application/json, text/plain, */*",
+            "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
+            "sec-ch-ua": self._profile["sec_ch_ua"],
+            "sec-ch-ua-mobile": "?0",
+            "sec-ch-ua-platform": '"Windows"',
+            "sec-fetch-dest": "empty",
+            "sec-fetch-mode": "cors",
+            "sec-fetch-site": "same-origin",
+            "Origin": self.api_base,
+            "Referer": f"{self.api_base}/",
+        }
+
+    def _create_inbox(self) -> tuple[str, str]:
+        """创建临时邮箱，返回 (email, inbox_token)。"""
+        import re as _re
+        sess = self._ensure_session()
+        # 第1步: 访问首页获取 gm_sid cookie
+        try:
+            sess.get(f"{self.api_base}/", timeout=15, verify=False)
+        except Exception:
+            pass
+        # 第2步: 获取游客 token
+        guest_token = None
+        try:
+            r = sess.post(
+                f"{self.api_base}/api/inbox-token",
+                json={},
+                headers=self._base_headers(),
+                timeout=15, verify=False,
+            )
+            if r.status_code == 200:
+                guest_token = r.json().get("auth", {}).get("token")
+        except Exception:
+            pass
+        # 第3步: 生成邮箱
+        headers = self._base_headers()
+        if guest_token:
+            headers["X-Inbox-Token"] = guest_token
+        r = sess.get(
+            f"{self.api_base}/api/generate-email",
+            headers=headers,
+            timeout=15, verify=False,
+        )
+        if r.status_code not in (200, 201):
+            raise RuntimeError(f"GPTMail 生成邮箱失败: {r.status_code} {r.text[:200]}")
+        data = r.json()
+        if not data.get("success"):
+            raise RuntimeError(f"GPTMail generate-email 返回失败: {data.get('error', data)}")
+        email = data.get("data", {}).get("email", "")
+        token = (data.get("auth") or {}).get("token", "")
+        if not email or not token:
+            raise RuntimeError(f"GPTMail 返回邮箱或 token 为空: {data}")
+        return email, token
+
+    def get_email(self) -> MailboxAccount:
+        email, token = self._create_inbox()
+        return MailboxAccount(
+            email=email,
+            account_id=token,
+            extra={
+                "mailbox_provider_key": "gptmail_api",
+                "provider_resource": {
+                    "provider_type": "mailbox",
+                    "provider_name": "gptmail",
+                    "resource_type": "mailbox",
+                    "resource_identifier": token,
+                    "handle": email,
+                    "display_name": email,
+                    "metadata": {"email": email, "inbox_token": token},
+                },
+            },
+        )
+
+    def _list_emails(self, account: MailboxAccount) -> list:
+        """GET /api/emails?email=... 返回邮件列表。"""
+        sess = self._ensure_session()
+        try:
+            r = sess.get(
+                f"{self.api_base}/api/emails",
+                params={"email": account.email},
+                headers={
+                    **self._base_headers(),
+                    "X-Inbox-Token": account.account_id,
+                    "Referer": f"{self.api_base}/zh/{account.email}",
+                },
+                timeout=30, verify=False,
+            )
+            print(f"    [GPTMail] API状态: {r.status_code}")
+            if r.status_code == 200:
+                d = r.json()
+                if d.get("success"):
+                    emails = d.get("data", {}).get("emails", []) or []
+                    print(f"    [GPTMail] 获取到 {len(emails)} 封邮件")
+                    return emails
+                else:
+                    print(f"    [GPTMail] API返回失败: {d.get('error', 'Unknown')}")
+            else:
+                print(f"    [GPTMail] API错误: {r.text[:200]}")
+        except Exception as e:
+            print(f"    [GPTMail] 获取邮件列表异常: {e}")
+        return []
+
+    def _fetch_body(self, msg_id: str, account: MailboxAccount) -> str:
+        """GET /api/email/{msg_id} 返回邮件正文。"""
+        sess = self._ensure_session()
+        try:
+            r = sess.get(
+                f"{self.api_base}/api/email/{msg_id}",
+                headers={
+                    **self._base_headers(),
+                    "X-Inbox-Token": account.account_id,
+                    "Referer": f"{self.api_base}/",
+                },
+                timeout=30, verify=False,
+            )
+            if r.status_code == 200:
+                d = r.json()
+                if d.get("success"):
+                    detail = d.get("data", {})
+                    return detail.get("content") or detail.get("html_content") or ""
+        except Exception:
+            pass
+        return ""
+
+    def get_current_ids(self, account: MailboxAccount) -> set:
+        mails = self._list_emails(account)
+        return {str(m.get("id", "")) for m in mails if m.get("id")}
+
+    @staticmethod
+    def _extract_code(content: str, code_pattern: str = None) -> str | None:
+        """从邮件内容中提取验证码，支持6位数字和字母数字混合格式。"""
+        import re
+        if not content:
+            return None
+        # 先清除 HTML 标签
+        clean = re.sub(r"<[^>]+>", " ", content)
+        clean = re.sub(r"\s+", " ", clean)
+
+        if code_pattern:
+            m = re.search(code_pattern, content, re.IGNORECASE)
+            if m:
+                return m.group(1) if m.groups() else m.group(0)
+            return None
+
+        # 策略1: OpenAI HTML 背景色标记内的6位数字
+        m = re.search(r"background-color:\s*#F3F3F3[^>]*>[\s\S]*?(\d{6})[\s\S]*?</p>", content)
+        if m:
+            return m.group(1)
+        # 策略2: xAI 上下文关键词后的 3-3 或 4-4 字母数字码
+        m = re.search(
+            r"(?:code|confirmation|验证码|validate|below)[:\s]+([A-Z0-9]{3,4}-[A-Z0-9]{3,4})",
+            clean, re.IGNORECASE,
+        )
+        if m:
+            return m.group(1).upper()
+        # 策略3: 宽泛的 3-3/4-4 字母数字格式（避免 HTML 实体干扰）
+        candidates = re.findall(r"([A-Z0-9]{3,4}-[A-Z0-9]{3,4})", clean)
+        for cand in candidates:
+            if not re.search(r"[#&]", cand):
+                return cand.upper()
+        # 策略4: 通用6位数字
+        for pat in [r">\s*(\d{6})\s*<", r"(?<!#)(?<!\d)(\d{6})(?!\d)"]:
+            codes = re.findall(pat, content)
+            for code in codes:
+                if code != "177010":
+                    return code
+        return None
+
+    def wait_for_code(self, account: MailboxAccount, keyword: str = "",
+                      timeout: int = 60, before_ids: set = None,
+                      code_pattern: str = None) -> str:
+        import time
+        seen = set(before_ids or [])
+        start = time.time()
+        # 先检查已有邮件
+        for mail in self._list_emails(account):
+            mid = str(mail.get("id", ""))
+            if not mid or mid in seen:
+                continue
+            seen.add(mid)
+            body = self._fetch_body(mid, account)
+            combined = str(mail.get("subject", "")) + " " + body
+            if keyword and keyword.lower() not in combined.lower():
+                continue
+            code = self._extract_code(combined, code_pattern)
+            if code:
+                return code
+        while time.time() - start < timeout:
+            time.sleep(3)
+            try:
+                for mail in self._list_emails(account):
+                    mid = str(mail.get("id", ""))
+                    if not mid or mid in seen:
+                        continue
+                    seen.add(mid)
+                    body = self._fetch_body(mid, account)
+                    combined = str(mail.get("subject", "")) + " " + body
+                    if keyword and keyword.lower() not in combined.lower():
+                        continue
+                    code = self._extract_code(combined, code_pattern)
+                    if code:
+                        return code
+                    # 备用：从 subject 提取字母数字码
+                    import re
+                    m = re.search(r"([A-Z0-9]{3,4}-[A-Z0-9]{3,4})",
+                                  str(mail.get("subject", "")))
+                    if m:
+                        return m.group(1)
+            except Exception:
+                pass
+        raise TimeoutError(f"GPTMail 等待验证码超时 ({timeout}s)")
+
+    def wait_for_link(self, account: MailboxAccount, keyword: str = "",
+                      timeout: int = 120, before_ids: set = None) -> str:
+        import time
+        seen = set(before_ids or [])
+        start = time.time()
+        while time.time() - start < timeout:
+            try:
+                for mail in self._list_emails(account):
+                    mid = str(mail.get("id", ""))
+                    if not mid or mid in seen:
+                        continue
+                    seen.add(mid)
+                    body = self._fetch_body(mid, account)
+                    combined = str(mail.get("subject", "")) + " " + body
+                    link = _extract_verification_link(combined, keyword)
+                    if link:
+                        return link
+            except Exception:
+                pass
+            time.sleep(3)
+        raise TimeoutError(f"GPTMail 等待验证链接超时 ({timeout}s)")
+
+
+class DropMailMeMailbox(BaseMailbox):
+    """DropMail.me — 完全免费，GraphQL API，需要免费 token（af_ 开头）"""
+
+    DEFAULT_API_BASE = "https://dropmail.me/api/graphql"
+
+    def __init__(self, proxy: str = None, api_token: str = "", api_url: str = ""):
+        self.api_base = (api_url or self.DEFAULT_API_BASE).rstrip("/")
+        self.api_token = api_token
+        self.proxy = {"http": proxy, "https": proxy} if proxy else None
+        self._session = __import__('requests').Session()
+        self._session.headers.update({"Content-Type": "application/x-www-form-urlencoded"})
+        self._email = None
+        self._session_id = None
+
+    def _request_with_fallback(self, method: str, url: str, **kwargs):
+        """智能请求：先尝试代理，失败后自动 fallback 到直连"""
+        import requests
+        proxies = kwargs.pop('proxies', self.proxy)
+        timeout = kwargs.pop('timeout', 30)
+        
+        try:
+            r = self._session.request(method, url, proxies=proxies, timeout=timeout, **kwargs)
+            r.raise_for_status()
+            return r
+        except (requests.exceptions.ProxyError, requests.exceptions.SSLError,
+                requests.exceptions.ConnectionError, requests.exceptions.Timeout) as e:
+            if proxies:
+                logger.warning(f"代理连接失败，fallback 到直连: {e}")
+                r = self._session.request(method, url, proxies=None, timeout=timeout, **kwargs)
+                r.raise_for_status()
+                return r
+            raise
+
+    def _graphql(self, query: str, variables: dict = None):
+        import requests
+        payload = {"query": query}
+        if variables:
+            payload["variables"] = variables
+        url = f"{self.api_base}/{self.api_token}" if self.api_token else self.api_base
+        r = self._request_with_fallback("POST", url, data=payload)
+        result = r.json()
+        if "errors" in result:
+            raise RuntimeError(f"DropMail.me GraphQL 错误: {result['errors']}")
+        return result.get("data")
+
+    def get_email(self) -> MailboxAccount:
+        """创建会话并生成临时邮箱"""
+        query = """
+        mutation {
+            introduceSession(input: {withAddress: true}) {
+                id
+                expiresAt
+                addresses {
+                    address
+                    restoreKey
+                }
+            }
+        }
+        """
+        data = self._graphql(query)
+        session_data = data["introduceSession"]
+        self._session_id = session_data["id"]
+        self._email = session_data["addresses"][0]["address"]
+        return MailboxAccount(
+            email=self._email,
+            account_id=self._session_id,
+            extra={
+                "mailbox_provider_key": "dropmail_me_api",
+                "provider_resource": {
+                    "provider_type": "mailbox",
+                    "provider_name": "dropmail",
+                    "resource_type": "mailbox",
+                    "resource_identifier": self._email,
+                    "handle": self._email,
+                    "display_name": self._email,
+                },
+                "restore_key": session_data["addresses"][0]["restoreKey"],
+                "expires_at": session_data["expiresAt"],
+            },
+        )
+
+    def get_current_ids(self, account: MailboxAccount) -> set:
+        try:
+            query = """
+            query ($id: ID!) {
+                session(id: $id) {
+                    mails {
+                        id
+                    }
+                }
+            }
+            """
+            variables = {"id": self._session_id or account.account_id}
+            data = self._graphql(query, variables)
+            mails = data["session"]["mails"]
+            return {str(m["id"]) for m in mails}
+        except Exception:
+            return set()
+
+    def _fetch_mail_body(self, mail_id: str, account: MailboxAccount = None) -> str:
+        try:
+            query = """
+            query ($id: ID!) {
+                session(id: $id) {
+                    mails {
+                        id
+                        text
+                        html
+                    }
+                }
+            }
+            """
+            variables = {"id": self._session_id or account.account_id}
+            data = self._graphql(query, variables)
+            for mail in data["session"]["mails"]:
+                if str(mail["id"]) == str(mail_id):
+                    return mail.get("text") or mail.get("html") or ""
+            return ""
+        except Exception:
+            return ""
+
+    def wait_for_code(self, account: MailboxAccount, keyword: str = "",
+                      timeout: int = 120, before_ids: set = None, code_pattern: str = None) -> str:
+        import re, time
+        seen = set(before_ids or [])
+        start = time.time()
+        while time.time() - start < timeout:
+            try:
+                query = """
+                query ($id: ID!) {
+                    session(id: $id) {
+                        mails {
+                            id
+                            fromAddr
+                            toAddr
+                            headerSubject
+                            text
+                            html
+                        }
+                    }
+                }
+                """
+                variables = {"id": self._session_id or account.account_id}
+                data = self._graphql(query, variables)
+                for mail in data["session"]["mails"]:
+                    mid = str(mail["id"])
+                    if mid in seen:
+                        continue
+                    seen.add(mid)
+                    text = f"{mail.get('headerSubject', '')} {(mail.get('text') or mail.get('html') or '')}"
+                    if keyword and keyword.lower() not in text.lower():
+                        continue
+                    m = re.search(code_pattern or r"(?<!#)(?<!\d)(\d{6})(?!\d)", text)
+                    if m:
+                        return m.group(1) if m.groups() else m.group(0)
+            except Exception:
+                pass
+            time.sleep(3)
+        raise TimeoutError(f"DropMail.me 等待验证码超时 ({timeout}s)")
+
+    def wait_for_link(self, account: MailboxAccount, keyword: str = "",
+                      timeout: int = 120, before_ids: set = None) -> str:
+        import time
+        seen = set(before_ids or [])
+        start = time.time()
+        while time.time() - start < timeout:
+            try:
+                query = """
+                query ($id: ID!) {
+                    session(id: $id) {
+                        mails {
+                            id
+                            fromAddr
+                            toAddr
+                            headerSubject
+                            text
+                            html
+                        }
+                    }
+                }
+                """
+                variables = {"id": self._session_id or account.account_id}
+                data = self._graphql(query, variables)
+                for mail in data["session"]["mails"]:
+                    mid = str(mail["id"])
+                    if mid in seen:
+                        continue
+                    seen.add(mid)
+                    text = f"{mail.get('headerSubject', '')} {(mail.get('text') or mail.get('html') or '')}"
+                    link = _extract_verification_link(text, keyword)
+                    if link:
+                        return link
+            except Exception:
+                pass
+            time.sleep(3)
+        raise TimeoutError(f"DropMail.me 等待验证链接超时 ({timeout}s)")
+
+class GuerrillaMailbox(BaseMailbox):
+    """Guerrilla Mail — 完全免费，cookie 会话，无需认证"""
+
+    DEFAULT_API_BASE = "https://api.guerrillamail.com/ajax.php"
+
+    def __init__(self, proxy: str = None, api_url: str = ""):
+        self.api_base = (api_url or self.DEFAULT_API_BASE).rstrip("/")
+        self.proxy = {"http": proxy, "https": proxy} if proxy else None
+        self._session = __import__('requests').Session()
+        self._email = None
+        self._seq = 0
+
+    def _request_with_fallback(self, method: str, url: str, **kwargs):
+        """智能请求：先尝试代理，失败后自动 fallback 到直连"""
+        import requests
+        proxies = kwargs.pop('proxies', self.proxy)
+        timeout = kwargs.pop('timeout', 15)
+        
+        # 第一次尝试：使用配置的代理（如果有）
+        try:
+            r = self._session.request(method, url, proxies=proxies, timeout=timeout, **kwargs)
+            r.raise_for_status()
+            return r
+        except (requests.exceptions.ProxyError, requests.exceptions.SSLError, 
+                requests.exceptions.ConnectionError, requests.exceptions.Timeout) as e:
+            # 代理失败，retry 直连
+            if proxies:
+                logger.warning(f"代理连接失败，fallback 到直连: {e}")
+                r = self._session.request(method, url, proxies=None, timeout=timeout, **kwargs)
+                r.raise_for_status()
+                return r
+            raise
+
+    def get_email(self) -> MailboxAccount:
+        import requests
+        params = {
+            "f": "get_email_address",
+            "ip": "127.0.0.1",
+            "agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+        }
+        r = self._request_with_fallback("GET", self.api_base, params=params)
+        data = r.json()
+        self._email = data.get("email_addr", "")
+        if not self._email:
+            raise RuntimeError(f"Guerrilla Mail 获取邮箱失败: {data}")
+        return MailboxAccount(
+            email=self._email,
+            account_id=self._session.cookies.get("PHPSESSID", ""),
+            extra={
+                "mailbox_provider_key": "guerrillamail_api",
+                "provider_resource": {
+                    "provider_type": "mailbox",
+                    "provider_name": "guerrillamail",
+                    "resource_type": "mailbox",
+                    "resource_identifier": self._email,
+                    "handle": self._email,
+                    "display_name": self._email,
+                },
+            },
+        )
+
+    def get_current_ids(self, account: MailboxAccount) -> set:
+        import requests
+        try:
+            params = {
+                "f": "check_email",
+                "seq": str(self._seq),
+                "ip": "127.0.0.1",
+                "agent": "Mozilla/5.0",
+            }
+            r = self._request_with_fallback("GET", self.api_base, params=params, timeout=10)
+            data = r.json()
+            emails = data.get("list", [])
+            if emails:
+                self._seq = emails[-1]["mail_id"]
+            return {str(m["mail_id"]) for m in emails}
+        except Exception:
+            return set()
+
+    def _fetch_mail_body(self, mail_id: int) -> str:
+        import requests
+        try:
+            params = {
+                "f": "fetch_email",
+                "email_id": str(mail_id),
+                "ip": "127.0.0.1",
+                "agent": "Mozilla/5.0",
+            }
+            r = self._request_with_fallback("GET", self.api_base, params=params, timeout=10)
+            data = r.json()
+            return data.get("mail_body") or data.get("html") or data.get("text") or ""
+        except Exception:
+            return ""
+
+    def wait_for_code(self, account: MailboxAccount, keyword: str = "",
+                     timeout: int = 120, before_ids: set = None, code_pattern: str = None) -> str:
+        import re, time
+        seen = set(before_ids or [])
+        start = time.time()
+        while time.time() - start < timeout:
+            try:
+                params = {
+                    "f": "check_email",
+                    "seq": str(self._seq),
+                    "ip": "127.0.0.1",
+                    "agent": "Mozilla/5.0",
+                }
+                r = self._request_with_fallback("GET", self.api_base, params=params, timeout=10)
+                data = r.json()
+                for mail in data.get("list", []):
+                    mid = str(mail["mail_id"])
+                    if mid in seen:
+                        continue
+                    seen.add(mid)
+                    body = self._fetch_mail_body(mail["mail_id"])
+                    text = f"{mail.get('mail_subject', '')} {body}"
+                    if keyword and keyword.lower() not in text.lower():
+                        continue
+                    m = re.search(code_pattern or r"(?<!#)(?<!\d)(\d{6})(?!\d)", text)
+                    if m:
+                        return m.group(1) if m.groups() else m.group(0)
+            except Exception:
+                pass
+            time.sleep(3)
+        raise TimeoutError(f"Guerrilla Mail 等待验证码超时 ({timeout}s)")
+
+    def wait_for_link(self, account: MailboxAccount, keyword: str = "",
+                     timeout: int = 120, before_ids: set = None) -> str:
+        import time
+        seen = set(before_ids or [])
+        start = time.time()
+        while time.time() - start < timeout:
+            try:
+                params = {
+                    "f": "check_email",
+                    "seq": str(self._seq),
+                    "ip": "127.0.0.1",
+                    "agent": "Mozilla/5.0",
+                }
+                r = self._request_with_fallback("GET", self.api_base, params=params, timeout=10)
+                data = r.json()
+                for mail in data.get("list", []):
+                    mid = str(mail["mail_id"])
+                    if mid in seen:
+                        continue
+                    seen.add(mid)
+                    body = self._fetch_mail_body(mail["mail_id"])
+                    text = f"{mail.get('mail_subject', '')} {body}"
+                    link = _extract_verification_link(text, keyword)
+                    if link:
+                        return link
+            except Exception:
+                pass
+            time.sleep(3)
+        raise TimeoutError(f"Guerrilla Mail 等待验证链接超时 ({timeout}s)")
+
+
+class MailTmMailbox(BaseMailbox):
+    """Mail.tm — 完全免费，REST API，先创建账户再拿 token"""
+
+    DEFAULT_API_BASE = "https://api.mail.tm"
+
+    def __init__(self, proxy: str = None, api_url: str = "", password: str = ""):
+        self.api_base = (api_url or self.DEFAULT_API_BASE).rstrip("/")
+        self.proxy = {"http": proxy, "https": proxy} if proxy else None
+        self._password = password or "TempMail123!"
+        self._session = _create_high_concurrency_session(self.proxy)
+        self._email = None
+        self._token = None
+
+    def _request_with_fallback(self, method: str, url: str, **kwargs):
+        """智能请求：先尝试代理，失败后自动 fallback 到直连"""
+        import requests
+        proxies = kwargs.pop('proxies', self.proxy)
+        timeout = kwargs.pop('timeout', 15)
+        
+        try:
+            r = self._session.request(method, url, proxies=proxies, timeout=timeout, **kwargs)
+            r.raise_for_status()
+            return r
+        except (requests.exceptions.ProxyError, requests.exceptions.SSLError,
+                requests.exceptions.ConnectionError, requests.exceptions.Timeout) as e:
+            if proxies:
+                logger.warning(f"代理连接失败，fallback 到直连: {e}")
+                r = self._session.request(method, url, proxies=None, timeout=timeout, **kwargs)
+                r.raise_for_status()
+                return r
+            raise
+
+    def _post(self, endpoint: str, data: dict = None, headers: dict = None, auth: bool = False):
+        import requests
+        url = f"{self.api_base}{endpoint}"
+        hdrs = {"Content-Type": "application/json"}
+        if headers:
+            hdrs.update(headers)
+        if auth and self._token:
+            hdrs["Authorization"] = f"Bearer {self._token}"
+        method = "POST" if data is not None else "GET"
+        r = self._request_with_fallback(method, url, json=data, headers=hdrs)
+        return r.json() if r.content else {}
+
+    def get_email(self) -> MailboxAccount:
+        import requests, time
+        # 1. 获取可用域名
+        r = self._request_with_fallback("GET", f"{self.api_base}/domains", timeout=10)
+        domains_data = r.json()
+        domain = domains_data.get("hydra:member", [{}])[0].get("domain", "wshu.net")
+
+        # 2. 创建账户
+        self._email = f"temp_{int(time.time())}@{domain}"
+        account_data = self._post("/accounts", {
+            "address": self._email,
+            "password": self._password,
+        })
+        # 3. 获取 token
+        token_data = self._post("/token", {
+            "address": self._email,
+            "password": self._password,
+        })
+        self._token = token_data.get("token", "")
+        if not self._token:
+            raise RuntimeError(f"Mail.tm 获取 token 失败: {token_data}")
+
+        return MailboxAccount(
+            email=self._email,
+            account_id=self._token,
+            extra={
+                "mailbox_provider_key": "mailtm_api",
+                "provider_resource": {
+                    "provider_type": "mailbox",
+                    "provider_name": "mailtm",
+                    "resource_type": "mailbox",
+                    "resource_identifier": self._email,
+                    "handle": self._email,
+                    "display_name": self._email,
+                },
+            },
+        )
+
+    def get_current_ids(self, account: MailboxAccount) -> set:
+        try:
+            headers = {"Authorization": f"Bearer {self._token or account.account_id}"}
+            r = self._request_with_fallback("GET", f"{self.api_base}/messages", headers=headers, timeout=10)
+            if r.status_code == 200:
+                data = r.json()
+                return {str(m.get("id", "")) for m in data.get("hydra:member", []) if m.get("id")}
+        except Exception:
+            pass
+        return set()
+
+    def _fetch_mail_body(self, mail_id: str, account: MailboxAccount = None) -> str:
+        try:
+            headers = {"Authorization": f"Bearer {self._token or (account.account_id if account else '')}"}
+            r = self._request_with_fallback("GET", f"{self.api_base}/messages/{mail_id}", headers=headers, timeout=10)
+            if r.status_code == 200:
+                data = r.json()
+                return data.get("text") or data.get("html") or ""
+        except Exception:
+            pass
+        return ""
+
+    def wait_for_code(self, account: MailboxAccount, keyword: str = "",
+                      timeout: int = 120, before_ids: set = None, code_pattern: str = None) -> str:
+        import re, time
+        seen = set(before_ids or [])
+        start = time.time()
+        headers = {"Authorization": f"Bearer {self._token or account.account_id}"}
+        while time.time() - start < timeout:
+            try:
+                r = self._request_with_fallback("GET", f"{self.api_base}/messages", headers=headers, timeout=10)
+                if r.status_code == 200:
+                    data = r.json()
+                    for mail in data.get("hydra:member", []):
+                        mid = str(mail.get("id", ""))
+                        if not mid or mid in seen:
+                            continue
+                        seen.add(mid)
+                        detail_r = self._request_with_fallback("GET", f"{self.api_base}/messages/{mid}", headers=headers, timeout=10)
+                        text = ""
+                        if detail_r.status_code == 200:
+                            detail = detail_r.json()
+                            text = f"{mail.get('subject', '')} {detail.get('text', '') or detail.get('html', '')}"
+                        else:
+                            text = mail.get("subject", "")
+                        if keyword and keyword.lower() not in text.lower():
+                            continue
+                        m = re.search(code_pattern or r"(?<!#)(?<!\d)(\d{6})(?!\d)", text)
+                        if m:
+                            return m.group(1) if m.groups() else m.group(0)
+            except Exception:
+                pass
+            time.sleep(3)
+        raise TimeoutError(f"Mail.tm 等待验证码超时 ({timeout}s)")
+
+    def wait_for_link(self, account: MailboxAccount, keyword: str = "",
+                      timeout: int = 120, before_ids: set = None) -> str:
+        import time
+        seen = set(before_ids or [])
+        start = time.time()
+        headers = {"Authorization": f"Bearer {self._token or account.account_id}"}
+        while time.time() - start < timeout:
+            try:
+                r = self._request_with_fallback("GET", f"{self.api_base}/messages", headers=headers, timeout=10)
+                if r.status_code == 200:
+                    data = r.json()
+                    for mail in data.get("hydra:member", []):
+                        mid = str(mail.get("id", ""))
+                        if not mid or mid in seen:
+                            continue
+                        seen.add(mid)
+                        detail_r = self._request_with_fallback("GET", f"{self.api_base}/messages/{mid}", headers=headers, timeout=10)
+                        text = ""
+                        if detail_r.status_code == 200:
+                            detail = detail_r.json()
+                            text = f"{mail.get('subject', '')} {detail.get('text', '') or detail.get('html', '')}"
+                        else:
+                            text = mail.get("subject", "")
+                        link = _extract_verification_link(text, keyword)
+                        if link:
+                            return link
+            except Exception:
+                pass
+            time.sleep(3)
+        raise TimeoutError(f"Mail.tm 等待验证链接超时 ({timeout}s)")
+
+
+class CatchmailIoMailbox(BaseMailbox):
+    """Catchmail.io — 完全免费，无需认证，公开 API"""
+
+    DEFAULT_API_BASE = "https://api.catchmail.io/api/v1"
+
+    def __init__(self, proxy: str = None, api_url: str = "", domain: str = ""):
+        self.api_base = (api_url or self.DEFAULT_API_BASE).rstrip("/")
+        self.domain = domain or "catchmail.io"
+        self.proxy = {"http": proxy, "https": proxy} if proxy else None
+        self._session = __import__('requests').Session()
+        self._email = None
+
+    def _request_with_fallback(self, method: str, url: str, **kwargs):
+        """智能请求：先尝试代理，失败后自动 fallback 到直连"""
+        import requests
+        proxies = kwargs.pop('proxies', self.proxy)
+        timeout = kwargs.pop('timeout', 10)
+        
+        try:
+            r = self._session.request(method, url, proxies=proxies, timeout=timeout, **kwargs)
+            r.raise_for_status()
+            return r
+        except (requests.exceptions.ProxyError, requests.exceptions.SSLError,
+                requests.exceptions.ConnectionError, requests.exceptions.Timeout) as e:
+            if proxies:
+                logger.warning(f"代理连接失败，fallback 到直连: {e}")
+                r = self._session.request(method, url, proxies=None, timeout=timeout, **kwargs)
+                r.raise_for_status()
+                return r
+            raise
+
+    def get_email(self) -> MailboxAccount:
+        import time, random, string
+        username = ''.join(random.choices(string.ascii_lowercase + string.digits, k=12))
+        self._email = f"{username}@{self.domain}"
+        return MailboxAccount(
+            email=self._email,
+            account_id=self._email,
+            extra={
+                "provider_resource": {
+                    "provider_type": "mailbox",
+                    "provider_name": "catchmail_io",
+                    "resource_type": "mailbox",
+                    "resource_identifier": self._email,
+                    "handle": self._email,
+                    "display_name": self._email,
+                },
+            },
+        )
+
+    def get_current_ids(self, account: MailboxAccount) -> set:
+        try:
+            r = self._request_with_fallback("GET", f"{self.api_base}/mailbox", params={"address": account.email})
+            if r.status_code == 200:
+                data = r.json()
+                return {str(m.get("id", "")) for m in data.get("messages", []) if m.get("id")}
+        except Exception:
+            pass
+        return set()
+
+    def _fetch_mail_body(self, mail_id: str, account: MailboxAccount = None) -> str:
+        try:
+            email = account.email if account else self._email
+            r = self._request_with_fallback("GET", f"{self.api_base}/message/{mail_id}", params={"mailbox": email})
+            if r.status_code == 200:
+                data = r.json()
+                return data.get("text") or data.get("html") or data.get("body") or ""
+        except Exception:
+            pass
+        return ""
+
+    def wait_for_code(self, account: MailboxAccount, keyword: str = "",
+                      timeout: int = 120, before_ids: set = None, code_pattern: str = None) -> str:
+        import re, time
+        seen = set(before_ids or [])
+        start = time.time()
+        while time.time() - start < timeout:
+            try:
+                r = self._request_with_fallback("GET", f"{self.api_base}/mailbox", params={"address": account.email})
+                if r.status_code == 200:
+                    data = r.json()
+                    for mail in data.get("messages", []):
+                        mid = str(mail.get("id", ""))
+                        if not mid or mid in seen:
+                            continue
+                        seen.add(mid)
+                        detail_r = self._request_with_fallback("GET", f"{self.api_base}/message/{mid}", params={"mailbox": account.email})
+                        text = ""
+                        if detail_r.status_code == 200:
+                            detail = detail_r.json()
+                            text = f"{mail.get('subject', '')} {(detail.get('text') or detail.get('html') or '')}"
+                        else:
+                            text = mail.get("subject", "")
+                        if keyword and keyword.lower() not in text.lower():
+                            continue
+                        m = re.search(code_pattern or r"(?<!#)(?<!\d)(\d{6})(?!\d)", text)
+                        if m:
+                            return m.group(1) if m.groups() else m.group(0)
+            except Exception:
+                pass
+            time.sleep(3)
+        raise TimeoutError(f"Catchmail.io 等待验证码超时 ({timeout}s)")
+
+    def wait_for_link(self, account: MailboxAccount, keyword: str = "",
+                      timeout: int = 120, before_ids: set = None) -> str:
+        import time
+        seen = set(before_ids or [])
+        start = time.time()
+        while time.time() - start < timeout:
+            try:
+                r = self._request_with_fallback("GET", f"{self.api_base}/mailbox", params={"address": account.email})
+                if r.status_code == 200:
+                    data = r.json()
+                    for mail in data.get("messages", []):
+                        mid = str(mail.get("id", ""))
+                        if not mid or mid in seen:
+                            continue
+                        seen.add(mid)
+                        detail_r = self._request_with_fallback("GET", f"{self.api_base}/message/{mid}", params={"mailbox": account.email})
+                        text = ""
+                        if detail_r.status_code == 200:
+                            detail = detail_r.json()
+                            text = f"{mail.get('subject', '')} {(detail.get('text') or detail.get('html') or '')}"
+                        else:
+                            text = mail.get("subject", "")
+                        link = _extract_verification_link(text, keyword)
+                        if link:
+                            return link
+            except Exception:
+                pass
+            time.sleep(3)
+        raise TimeoutError(f"Catchmail.io 等待验证链接超时 ({timeout}s)")

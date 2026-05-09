@@ -2,10 +2,14 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import requests
+
 from core.base_platform import Account, RegisterConfig
 from infrastructure.provider_settings_repository import ProviderSettingsRepository
 from providers.captcha.local_solver import LocalSolverCaptcha
 from platforms.windsurf.plugin import WindsurfPlatform
+from platforms.windsurf.switch import _get_one_time_auth_token
+from platforms.windsurf.browser_register import WindsurfBrowserApi
 from platforms.windsurf.browser_register import WindsurfBrowserRegister
 from platforms.windsurf.browser_register import WindsurfStripeCheckoutBrowser
 from platforms.windsurf.browser_register import _extract_stripe_redirect_url
@@ -15,6 +19,8 @@ from platforms.windsurf.core import (
     _field_bytes,
     _field_string,
     _field_varint,
+    _format_proto_response_summary,
+    _normalize_proto_error,
     build_account_overview,
     parse_current_user_response,
     parse_plan_status_response,
@@ -52,6 +58,238 @@ def test_windsurf_post_auth_parser_extracts_session_context():
     assert parsed["auth_token"] == "auth1_result"
     assert parsed["account_id"] == "account-123"
     assert parsed["org_id"] == "org-456"
+
+
+def test_windsurf_proto_response_summary_formats_plan_status_without_garbage():
+    wrapper = b"".join([
+        _field_bytes(1, _plan_message("Free")),
+        _field_varint(8, 2500),
+        _field_varint(9, 500),
+        _field_varint(14, 100),
+        _field_varint(15, 100),
+    ])
+    payload = _field_bytes(1, wrapper)
+
+    summary = _format_proto_response_summary("GetPlanStatus", payload)
+
+    assert "proto parsed=" in summary
+    assert "plan_name" in summary
+    assert "Free" in summary
+    assert "乱码" not in summary
+
+
+def test_windsurf_normalize_subscribe_to_plan_failed_precondition():
+    text = '{"code":"failed_precondition","message":"user is not eligible for a pro trial"}'
+
+    normalized = _normalize_proto_error("SubscribeToPlan", text)
+
+    assert "服务端资格校验" in normalized
+    assert "Pro Trial" in normalized
+    assert "failed_precondition" in normalized
+
+
+def test_windsurf_post_auth_sends_auth1_header_and_keeps_fallback_token(monkeypatch):
+    captured: dict[str, object] = {}
+    client = WindsurfClient(log_fn=lambda message: None)
+
+    def _fake_proto_post(method: str, body: bytes, **kwargs):
+        captured["method"] = method
+        captured["body"] = body
+        captured["kwargs"] = kwargs
+        return _field_string(1, "devin-session-token$session")
+
+    monkeypatch.setattr(client, "_proto_post", _fake_proto_post)
+
+    parsed = client.post_auth("auth1-input-token")
+
+    assert captured["method"] == "WindsurfPostAuth"
+    assert captured["kwargs"]["auth1_token"] == "auth1-input-token"
+    assert parsed["session_token"] == "devin-session-token$session"
+    assert parsed["auth_token"] == "auth1-input-token"
+
+
+def test_windsurf_proto_post_uses_exact_auth_header_casing(monkeypatch):
+    captured: dict[str, object] = {}
+    client = WindsurfClient(log_fn=lambda message: None)
+
+    class FakeResponse:
+        status_code = 200
+        content = b"ok"
+
+    def _fake_post(url: str, data: bytes, headers: dict[str, str], timeout: int):
+        captured["url"] = url
+        captured["data"] = data
+        captured["headers"] = headers
+        captured["timeout"] = timeout
+        return FakeResponse()
+
+    monkeypatch.setattr(client.s, "post", _fake_post)
+
+    client._proto_post("WindsurfPostAuth", b"payload", auth1_token="auth1-input-token")
+
+    headers = captured["headers"]
+    assert headers["X-Devin-Auth1-Token"] == "auth1-input-token"
+    assert "x-devin-auth1-token" not in headers
+
+
+def test_windsurf_current_user_passes_session_header(monkeypatch):
+    captured: dict[str, object] = {}
+    client = WindsurfClient(log_fn=lambda message: None)
+
+    def _fake_proto_post(method: str, body: bytes, **kwargs):
+        captured["method"] = method
+        captured["body"] = body
+        captured["kwargs"] = kwargs
+        return b""
+
+    monkeypatch.setattr(client, "_proto_post", _fake_proto_post)
+    monkeypatch.setattr("platforms.windsurf.core.parse_current_user_response", lambda content: {"ok": True})
+
+    result = client.get_current_user("devin-session-token$session", account_id="account-123", org_id="org-456")
+
+    assert result == {"ok": True}
+    assert captured["method"] == "GetCurrentUser"
+    assert captured["kwargs"]["session_token"] == "devin-session-token$session"
+    assert captured["kwargs"]["account_id"] == "account-123"
+    assert captured["kwargs"]["org_id"] == "org-456"
+
+
+def test_windsurf_browser_proto_post_accepts_session_header():
+    captured: dict[str, object] = {}
+
+    class FakeResponse:
+        status = 200
+
+        def body(self):
+            return b"ok"
+
+        def text(self):
+            return ""
+
+    class FakeRequestApi:
+        def post(self, url: str, headers: dict[str, str], data: bytes):
+            captured["url"] = url
+            captured["headers"] = headers
+            captured["data"] = data
+            return FakeResponse()
+
+    browser_api = WindsurfBrowserApi(page=SimpleNamespace(request=FakeRequestApi()), log_fn=lambda message: None)
+
+    content = browser_api._proto_post(
+        "GetCurrentUser",
+        b"payload",
+        account_id="account-123",
+        org_id="org-456",
+        session_token="devin-session-token$session",
+    )
+
+    assert content == b"ok"
+    headers = captured["headers"]
+    assert headers["X-Devin-Session-Token"] == "devin-session-token$session"
+    assert headers["X-Auth-Token"] == "devin-session-token$session"
+    assert headers["X-Devin-Account-Id"] == "account-123"
+    assert headers["X-Devin-Primary-Org-Id"] == "org-456"
+
+
+def test_windsurf_get_one_time_auth_token_passes_session_and_account_headers(monkeypatch):
+    captured: dict[str, object] = {}
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def _proto_post(self, method: str, body: bytes, **kwargs):
+            captured["method"] = method
+            captured["body"] = body
+            captured["kwargs"] = kwargs
+            return _field_string(1, "ott-token")
+
+    monkeypatch.setattr("platforms.windsurf.core.WindsurfClient", FakeClient)
+
+    ott = _get_one_time_auth_token(
+        "session-123",
+        proxy="http://127.0.0.1:7897",
+        account_id="account-123",
+        org_id="org-456",
+    )
+
+    assert ott == "ott-token"
+    assert captured["method"] == "GetOneTimeAuthToken"
+    assert captured["kwargs"]["session_token"] == "session-123"
+    assert captured["kwargs"]["account_id"] == "account-123"
+    assert captured["kwargs"]["org_id"] == "org-456"
+
+
+def test_windsurf_handle_switch_desktop_passes_full_context(monkeypatch):
+    captured: dict[str, object] = {}
+    platform = WindsurfPlatform(RegisterConfig(executor_type="protocol"))
+    platform.log = lambda message: None
+
+    monkeypatch.setattr(
+        "platforms.windsurf.switch.switch_windsurf_account",
+        lambda **kwargs: (captured.update(kwargs) or True, "ok"),
+    )
+    monkeypatch.setattr(
+        "platforms.windsurf.switch.get_windsurf_desktop_state",
+        lambda: {"installed": True},
+    )
+
+    account = Account(
+        platform="windsurf",
+        email="user@example.com",
+        password="secret",
+        extra={
+            "session_token": "session-123",
+            "account_id": "account-123",
+            "org_id": "org-456",
+        },
+    )
+
+    result = platform._handle_switch_desktop(account, {})
+
+    assert result["ok"] is True
+    assert captured["session_token"] == "session-123"
+    assert captured["account_id"] == "account-123"
+    assert captured["org_id"] == "org-456"
+
+
+
+def test_windsurf_proto_post_retries_with_requests_when_curl_cffi_path_still_misses_auth1_header(monkeypatch):
+    client = WindsurfClient(log_fn=lambda message: None)
+    calls: list[tuple[str, str]] = []
+
+    class CurlFailResponse:
+        status_code = 401
+        text = '{"code":"unauthenticated","message":"missing required header: X-Devin-Auth1-Token"}'
+        content = b""
+
+    class RequestsOkResponse:
+        status_code = 200
+        text = ""
+        content = b"fallback-ok"
+
+    def _fake_curl_post(url: str, data: bytes, headers: dict[str, str], timeout: int):
+        calls.append(("curl_cffi", headers.get("X-Devin-Auth1-Token", "")))
+        return CurlFailResponse()
+
+    monkeypatch.setattr(client.s, "post", _fake_curl_post)
+
+    class FakeRequestsSession:
+        def __init__(self):
+            self.proxies = {}
+            self.headers = {}
+            self.cookies = requests.cookies.RequestsCookieJar()
+
+        def post(self, url: str, data: bytes, headers: dict[str, str], timeout: int):
+            calls.append(("requests", headers.get("X-Devin-Auth1-Token", "")))
+            return RequestsOkResponse()
+
+    monkeypatch.setattr(requests, "Session", FakeRequestsSession)
+
+    content = client._proto_post("WindsurfPostAuth", b"payload", auth1_token="auth1-input-token")
+
+    assert content == b"fallback-ok"
+    assert calls == [("curl_cffi", "auth1-input-token"), ("requests", "auth1-input-token")]
 
 
 def test_windsurf_current_user_and_plan_status_parsers_build_quota_overview():

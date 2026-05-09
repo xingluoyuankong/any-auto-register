@@ -1,0 +1,12 @@
+{
+  "success": false,
+  "email": "brgdrrxm@guerrillamailblock.com",
+  "password": null,
+  "token": null,
+  "error": "所有工具都失败",
+  "steps": {
+    "email_created": true,
+    "tools_initialized": true
+  },
+  "successful_methods": []
+}

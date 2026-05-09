@@ -1097,6 +1097,108 @@ def create_sms_provider(provider_key: str, config: dict) -> BaseSmsProvider:
             reuse_phone_to_max=_safe_bool(config.get("register_reuse_phone_to_max"), True),
             phone_success_max=max(0, _safe_int(config.get("register_phone_extra_max") or config.get("register_phone_success_max"), 3)),
         )
+    if provider_key in ("free_otp", "free_otp_api"):
+        from providers.sms.free_otp import FreeOtpProvider
+        return FreeOtpProvider(
+            country=str(config.get("free_otp_country") or config.get("sms_country") or "USA"),
+            source=str(config.get("free_otp_source") or "quackr.io"),
+            proxy=str(config.get("sms_proxy") or config.get("proxy") or "") or None,
+        )
+    if provider_key in ("free_sms_scraper", "free_sms_scraper_api"):
+        from providers.sms.free_sms_scraper import FreeSmsScraperProvider
+        return FreeSmsScraperProvider(
+            site=str(config.get("free_sms_site") or "smstome.com"),
+            country=str(config.get("free_sms_country") or config.get("sms_country") or "usa"),
+            proxy=str(config.get("sms_proxy") or config.get("proxy") or "") or None,
+        )
+    if provider_key in ("public_sms", "public_sms_api"):
+        from providers.sms.public_sms import PublicSmsProvider
+        return PublicSmsProvider(
+            service=str(config.get("public_sms_service") or "7sim"),
+            country=str(config.get("public_sms_country") or config.get("sms_country") or "usa"),
+            proxy=str(config.get("sms_proxy") or config.get("proxy") or "") or None,
+        )
+    if provider_key in ("temp_number", "temp_number_api"):
+        from providers.sms.temp_number import TempNumberProvider
+        return TempNumberProvider(
+            country=str(config.get("temp_number_country") or config.get("sms_country") or "usa"),
+            proxy=str(config.get("sms_proxy") or config.get("proxy") or "") or None,
+        )
+    if provider_key in ("receivesms_fast", "receivesms_fast_api"):
+        from providers.sms.receivesms_fast import ReceiveSMSFastProvider
+        return ReceiveSMSFastProvider(
+            country=str(config.get("receivesms_fast_country") or config.get("sms_country") or "usa"),
+            proxy=str(config.get("sms_proxy") or config.get("proxy") or "") or None,
+        )
+    if provider_key in ("receive_sms_online", "receive_sms_online_api"):
+        from providers.sms.receive_sms_online import ReceiveSmsOnlineProvider
+        return ReceiveSmsOnlineProvider(
+            country=str(config.get("receive_sms_online_country") or config.get("sms_country") or "united-states"),
+            proxy=str(config.get("sms_proxy") or config.get("proxy") or "") or None,
+        )
+    if provider_key in ("sms_receive_free", "sms_receive_free_api"):
+        from providers.sms.sms_receive_free import SmsReceiveFreeProvider
+        return SmsReceiveFreeProvider(
+            country=str(config.get("sms_receive_free_country") or config.get("sms_country") or "usa"),
+            proxy=str(config.get("sms_proxy") or config.get("proxy") or "") or None,
+        )
+    if provider_key in ("temp_sms", "temp_sms_api"):
+        from providers.sms.temp_sms_api import TempSmsApiProvider
+        return TempSmsApiProvider(
+            country=str(config.get("temp_sms_country") or config.get("sms_country") or "usa"),
+            proxy=str(config.get("sms_proxy") or config.get("proxy") or "") or None,
+        )
+    if provider_key in ("receive_sms_cc", "receive_sms_cc_api"):
+        from providers.sms.receive_sms_cc import ReceiveSmsCcProvider
+        return ReceiveSmsCcProvider(
+            country=str(config.get("receive_sms_cc_country") or config.get("sms_country") or "usa"),
+            proxy=str(config.get("sms_proxy") or config.get("proxy") or "") or None,
+        )
+    if provider_key in ("sms24_me", "sms24_me_api"):
+        from providers.sms.sms24_me import Sms24MeProvider
+        return Sms24MeProvider(
+            country=str(config.get("sms24_me_country") or config.get("sms_country") or "us"),
+            proxy=str(config.get("sms_proxy") or config.get("proxy") or "") or None,
+        )
+    if provider_key in ("anonymsms", "anonymsms_api"):
+        from providers.sms.anonymsms import AnonymSmsProvider
+        return AnonymSmsProvider(
+            country=str(config.get("anonymsms_country") or config.get("sms_country") or "us"),
+            proxy=str(config.get("sms_proxy") or config.get("proxy") or "") or None,
+        )
+    if provider_key in ("free_otp_api", "free_otp_api_new"):
+        from providers.sms.free_otp_api import FreeOtpApiProvider
+        return FreeOtpApiProvider(
+            country=str(config.get("free_otp_api_country") or config.get("sms_country") or "usa"),
+            proxy=str(config.get("sms_proxy") or config.get("proxy") or "") or None,
+        )
+    if provider_key in ("receivesmsfast", "receivesmsfast_api"):
+        from providers.sms.receivesmsfast import ReceiveSmsFastProvider
+        return ReceiveSmsFastProvider(
+            country=str(config.get("receivesmsfast_country") or config.get("sms_country") or "usa"),
+            proxy=str(config.get("sms_proxy") or config.get("proxy") or "") or None,
+        )
+    if provider_key in ("temp_number_com", "temp_number_com_api"):
+        from providers.sms.temp_number_com import TempNumberComProvider
+        platform = str(config.get("temp_number_com_platform") or config.get("sms_platform") or "github")
+        return TempNumberComProvider(
+            platform=platform,
+            proxy=str(config.get("sms_proxy") or config.get("proxy") or "") or None,
+        )
+    if provider_key in ("receive_sms_online", "receive_sms_online_api"):
+        from providers.sms.receive_sms_online import ReceiveSmsOnlineProvider
+        country = str(config.get("receive_sms_online_country") or config.get("sms_country") or "usa")
+        return ReceiveSmsOnlineProvider(
+            country=country,
+            proxy=str(config.get("sms_proxy") or config.get("proxy") or "") or None,
+        )
+    if provider_key in ("sms_number_verifier", "sms_number_verifier_api"):
+        from providers.sms.sms_number_verifier import SmsNumberVerifierProvider
+        country = str(config.get("sms_number_verifier_country") or config.get("sms_country") or "usa")
+        return SmsNumberVerifierProvider(
+            country=country,
+            proxy=str(config.get("sms_proxy") or config.get("proxy") or "") or None,
+        )
     raise RuntimeError(f"未知的接码服务: {provider_key}")
 
 

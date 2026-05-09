@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Component, type ErrorInfo, type ReactNode, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Sun, Moon, Monitor } from 'lucide-react'
 import { cn, apiFetch } from '@/lib/utils'
@@ -354,6 +354,68 @@ function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
   )
 }
 
+type SettingsErrorBoundaryProps = {
+  tabKey: string
+  title: string
+  children: ReactNode
+}
+
+type SettingsErrorBoundaryState = {
+  hasError: boolean
+  message: string
+}
+
+class SettingsErrorBoundary extends Component<SettingsErrorBoundaryProps, SettingsErrorBoundaryState> {
+  state: SettingsErrorBoundaryState = {
+    hasError: false,
+    message: '',
+  }
+
+  static getDerivedStateFromError(error: Error): SettingsErrorBoundaryState {
+    return {
+      hasError: true,
+      message: error?.message || '设置页渲染失败',
+    }
+  }
+
+  componentDidCatch(error: Error, errorInfo: ErrorInfo) {
+    console.error('[SettingsPage] render failed', {
+      tab: this.props.tabKey,
+      message: error?.message,
+      stack: error?.stack,
+      componentStack: errorInfo.componentStack,
+    })
+  }
+
+  componentDidUpdate(prevProps: SettingsErrorBoundaryProps) {
+    if (prevProps.tabKey !== this.props.tabKey && this.state.hasError) {
+      this.setState({ hasError: false, message: '' })
+    }
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-5 text-sm text-red-200">
+          <div className="text-base font-semibold text-red-100">{this.props.title}加载失败</div>
+          <div className="mt-2 break-all text-red-200/90">
+            {this.state.message || '前端渲染时发生异常。'}
+          </div>
+          <button
+            type="button"
+            onClick={() => this.setState({ hasError: false, message: '' })}
+            className="mt-4 inline-flex items-center rounded-lg border border-red-400/30 px-3 py-2 text-xs font-medium text-red-100 transition-colors hover:bg-red-500/10"
+          >
+            重试当前标签
+          </button>
+        </div>
+      )
+    }
+
+    return this.props.children
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /*  Main settings page                                                 */
 /* ------------------------------------------------------------------ */
@@ -365,11 +427,10 @@ export default function SettingsPage({
   setTheme: (t: string) => void
 }) {
   const [searchParams] = useSearchParams()
-  const tab = searchParams.get('tab') || 'general'
+  const rawTab = searchParams.get('tab') || 'general'
 
   // Config center sub-tabs: register, mailbox, captcha, sms, chatgpt
-  const configTabs = ['register', 'mailbox', 'captcha', 'sms', 'chatgpt']
-  const isConfigTab = configTabs.includes(tab)
+  const configTabs = ['register', 'mailbox', 'captcha', 'sms', 'chatgpt'] as const
 
   // Page title mapping
   const titles: Record<string, string> = {
@@ -384,17 +445,24 @@ export default function SettingsPage({
     about: '关于',
   }
 
+  const validTabs = new Set(['general', ...configTabs, 'proxies', 'advanced', 'about'])
+  const tab = validTabs.has(rawTab) ? rawTab : 'general'
+  const isConfigTab = configTabs.includes(tab as typeof configTabs[number])
+  const title = titles[tab] || '设置'
+
   return (
     <div className="mx-auto max-w-4xl">
       <h1 className="mb-6 text-xl font-semibold text-[var(--text-primary)]">
-        {titles[tab] || '设置'}
+        {title}
       </h1>
 
-      {tab === 'general' && <GeneralTab theme={theme} setTheme={setTheme} />}
-      {isConfigTab && <Settings embedded defaultTab={tab} />}
-      {tab === 'proxies' && <Proxies />}
-      {tab === 'advanced' && <AdvancedSettings />}
-      {tab === 'about' && <AboutTab />}
+      <SettingsErrorBoundary tabKey={tab} title={title}>
+        {tab === 'general' && <GeneralTab key="general" theme={theme} setTheme={setTheme} />}
+        {isConfigTab && <Settings key={tab} embedded defaultTab={tab} />}
+        {tab === 'proxies' && <Proxies key="proxies" />}
+        {tab === 'advanced' && <AdvancedSettings key="advanced" />}
+        {tab === 'about' && <AboutTab key="about" />}
+      </SettingsErrorBoundary>
     </div>
   )
 }

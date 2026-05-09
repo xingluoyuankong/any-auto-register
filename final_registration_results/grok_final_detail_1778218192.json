@@ -1,0 +1,62 @@
+{
+  "total_registrations": 2,
+  "successful_registrations": 0,
+  "success_rate": 0.0,
+  "email_success": {
+    "optimized_email": {
+      "total": 2,
+      "success": 0
+    }
+  },
+  "captcha_success": {
+    "custom_turnstile": {
+      "total": 1,
+      "success": 0
+    },
+    "yescaptcha": {
+      "total": 1,
+      "success": 0
+    }
+  },
+  "fingerprint_success": {
+    "chrome_136": {
+      "total": 2,
+      "success": 0
+    }
+  },
+  "best_config": null,
+  "all_results": [
+    {
+      "config": "optimized_email+custom_turnstile+chrome_136",
+      "success": false,
+      "email": "cpreston411@iqquxdu.shop",
+      "password": null,
+      "token": null,
+      "cookies": {},
+      "error": "OTP发送失败",
+      "steps": {
+        "session_initialized": true,
+        "email_created": true
+      },
+      "execution_time": 9.556977987289429,
+      "thread_id": 1
+    },
+    {
+      "config": "optimized_email+yescaptcha+chrome_136",
+      "success": false,
+      "email": "jhawkins004@yanxuan.eu.cc",
+      "password": null,
+      "token": null,
+      "cookies": {},
+      "error": "OTP验证失败",
+      "steps": {
+        "session_initialized": true,
+        "email_created": true,
+        "otp_sent": true,
+        "code_obtained": true
+      },
+      "execution_time": 13.018672227859497,
+      "thread_id": 0
+    }
+  ]
+}

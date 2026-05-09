@@ -1,0 +1,14 @@
+{
+  "success": false,
+  "email": "skpamvkp@guerrillamailblock.com",
+  "fixes_tested": {
+    "session_warmup": false,
+    "otp_validation": false,
+    "grpc_parsing": true,
+    "code_pattern_fixed": true
+  },
+  "errors": [
+    "会话预热失败",
+    "OTP发送失败"
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "success": false,
+  "email": "rsv1t6gu@163.com",
+  "password": null,
+  "token": null,
+  "error": "OTP验证失败",
+  "steps": {
+    "verified_session_created": true,
+    "high_quality_email_created": true,
+    "otp_sent": true,
+    "test_code_used": true
+  }
+}

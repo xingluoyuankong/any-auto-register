@@ -459,20 +459,38 @@ def _ensure_column(table: str, column: str, col_type: str):
     print(f"[DB] 已添加列 {table}.{column}")
 
 
-def _cleanup_empty_provider_settings():
-    """清理 v1.0.7/v1.0.8 中 PR #42 自动创建的空 ProviderSetting。
+def _should_cleanup_empty_provider_setting(item: ProviderSettingModel) -> bool:
+    """仅清理真正的历史占位记录，不清理用户显式启用的 provider。
 
-    判定条件：config / auth / metadata 三个字段都为空 dict 时认为
-    用户从未编辑过，可以安全删除。被删后用户能从前端"新增"按钮
-    重新选择对应的 provider。"""
+    旧版本曾自动创建空 ProviderSetting；但对“零配置即可使用”的邮箱服务，
+    空 config/auth 恰恰就是合法状态。如果继续按“全空即删”，应用重启后会把
+    这类邮箱服务的启用状态误删掉，表现为“邮箱服务配置被重置”。
+
+    因此现在只清理：
+    - 未启用
+    - 非默认
+    - config/auth/metadata 全空
+    的记录。"""
+    config = item.get_config() or {}
+    auth = item.get_auth() or {}
+    metadata = item.get_metadata() or {}
+    if config or auth or metadata:
+        return False
+    if bool(item.enabled):
+        return False
+    if bool(item.is_default):
+        return False
+    return True
+
+
+
+def _cleanup_empty_provider_settings():
+    """清理历史遗留的空占位 ProviderSetting。"""
     with Session(engine) as session:
         items = session.exec(select(ProviderSettingModel)).all()
         removed = 0
         for item in items:
-            config = item.get_config() or {}
-            auth = item.get_auth() or {}
-            metadata = item.get_metadata() or {}
-            if not config and not auth and not metadata:
+            if _should_cleanup_empty_provider_setting(item):
                 session.delete(item)
                 removed += 1
         if removed:

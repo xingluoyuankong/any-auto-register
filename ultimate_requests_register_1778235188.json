@@ -1,0 +1,11 @@
+{
+  "success": false,
+  "email": "dqinkkhg@guerrillamailblock.com",
+  "password": null,
+  "token": null,
+  "error": "访问注册页面失败",
+  "steps": {
+    "email_created": true,
+    "session_created": true
+  }
+}

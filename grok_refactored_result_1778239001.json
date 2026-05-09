@@ -1,0 +1,10 @@
+{
+  "success": false,
+  "email": "aqtgaumx@guerrillamailblock.com",
+  "password": null,
+  "error": "OTP发送失败",
+  "steps": {
+    "session_created": true,
+    "email_created": true
+  }
+}

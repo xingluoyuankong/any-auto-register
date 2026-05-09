@@ -1,0 +1,7 @@
+{
+  "success": false,
+  "email": null,
+  "password": null,
+  "error": "会话创建失败",
+  "steps": {}
+}
