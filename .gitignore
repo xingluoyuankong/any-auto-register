@@ -1,0 +1,132 @@
+# Python
+.venv/
+__pycache__/
+node_modules/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+_debug_*.py
+
+# 数据库
+*.db
+*.db-journal
+*.sqlit
+*.db.*.bak
+*.db.pre_*
+
+# 日志
+logs/
+*.log
+
+# 账号数据
+accounts.txt
+*_accounts.txt
+account.txt
+
+# 前端
+frontend/node_modules/
+frontend/dist/
+
+# Electron
+electron/node_modules/
+electron/dist/
+electron/backend/
+
+# PyInstaller
+backend.spec
+--add-data=*
+--add-binary=*
+--hidden-import=*
+--collect-all=*
+static/
+
+# Docker 数据
+data/
+
+# 环境变量
+.env
+.env.local
+
+# 文档
+docs/
+
+# macOS
+.DS_Store
+
+# IDE
+.idea/
+.vscode/
+*.swp
+.ace-tool/
+
+# AI 工具 & 设计文档
+AGENTS.md
+.claude/
+.trellis/
+.windsurf/
+docs/REFACTOR-PLAN.md
+
+# 敏感文件
+*.har
+
+# 测试结果和临时输出
+*_test_results/
+test_results/
+test_output/
+*.json
+!package.json
+!package-lock.json
+!tsconfig.json
+!jsconfig.json
+*.json.bak
+*_results.json
+*_output.json
+*_report.json
+email_*.json
+windsurf_*.json
+grok_*.json
+kiro_*.json
+
+# 调试截图和日志
+debug_*.png
+debug_after_*.png
+*.log
+error_logs/
+
+# 运行时输出目录
+cursor_output/
+kiro_output/
+test_output/
+parallel_test_results/
+final_registration_results/
+optimized_registration_results/
+live_registration_results/
+.benchmarks/
+memory/
+
+# HTML调试页面
+*_page.html
+*_response*.html
+*_detailed*.html
+*_signup_page*.html
+
+# 运行时生成的临时文件
+*.tmp
+*.temp
+.cursor/
+
+# 子目录中的测试结果截图
+*/results/
+
+# 批处理生成的临时脚本
+auto_fix_script_*.py
+
+# 数据库备份文件
+*.db.bak
+*.db-shm
+*.db-wal
+*.db.pre_*

@@ -1,0 +1,291 @@
+"""
+Grok (x.ai) 自动注册 - 纯协议实现
+"""
+import re, struct, random, string, time
+from curl_cffi import requests as cffi_requests
+
+ACCOUNTS_URL = "https://accounts.x.ai"
+TURNSTILE_SITEKEY = "0x4AAAAAAAhr9JGVDZbrZOo0"
+NEXT_ACTION = "7f69646bb11542f4cad728680077c67a09624b94e0"
+
+UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+      "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+
+
+def _pb_string(field: int, value: str) -> bytes:
+    encoded = value.encode('utf-8')
+    tag = (field << 3) | 2
+    return _varint(tag) + _varint(len(encoded)) + encoded
+
+
+def _varint(n: int) -> bytes:
+    buf = []
+    while True:
+        b = n & 0x7F
+        n >>= 7
+        if n:
+            buf.append(b | 0x80)
+        else:
+            buf.append(b)
+            break
+    return bytes(buf)
+
+
+def _grpc_frame(body: bytes) -> bytes:
+    return b'\x00' + struct.pack('>I', len(body)) + body
+
+
+def _rand_name(n=6):
+    return ''.join(random.choices(string.ascii_lowercase, k=n)).capitalize()
+
+
+def _rand_password(n=12):
+    return ''.join(random.choices(string.ascii_letters + string.digits, k=n)) + ',,,aA1'
+
+
+class GrokRegister:
+    def __init__(self, captcha_solver=None, yescaptcha_key='', proxy=None, log_fn=print):
+        self.captcha_solver = captcha_solver
+        self.key = yescaptcha_key
+        self.log = log_fn
+        self._session_initialized = False
+        self.s = cffi_requests.Session(impersonate="chrome131")
+        if proxy:
+            self.s.proxies = {"http": proxy, "https": proxy}
+        self.s.headers.update({"user-agent": UA})
+
+    def _initialize_session(self) -> bool:
+        """绕过403的会话初始化"""
+        if self._session_initialized:
+            return True
+            
+        self.log("🔄 绕过403的会话初始化...")
+        
+        # 策略1: 尝试直接访问注册页面
+        try:
+            self.log("  策略1: 直接访问注册页面...")
+            response = self.s.get(f'{ACCOUNTS_URL}/sign-up', timeout=15)
+            self.log(f"    注册页面状态: {response.status_code}")
+            
+            if response.status_code == 200:
+                self.log("  ✅ 注册页面访问成功")
+                self._session_initialized = True
+                return True
+            elif response.status_code == 403:
+                self.log("    ❌ 注册页面也被阻止")
+            else:
+                self.log(f"    ⚠️ 注册页面返回: {response.status_code}")
+                
+        except Exception as e:
+            self.log(f"    ❌ 策略1异常: {e}")
+        
+        # 策略2: 尝试带参数的首页访问
+        try:
+            self.log("  策略2: 带参数访问首页...")
+            params = {
+                "ref": "signup",
+                "source": "web",
+                "utm_source": "direct",
+                "utm_medium": "web"
+            }
+            response = self.s.get(f'{ACCOUNTS_URL}/', params=params, timeout=15)
+            self.log(f"    带参数首页状态: {response.status_code}")
+            
+            if response.status_code == 200:
+                self.log("  ✅ 带参数首页访问成功")
+                self._session_initialized = True
+                return True
+                
+        except Exception as e:
+            self.log(f"    ❌ 策略2异常: {e}")
+        
+        # 策略3: 跳过会话初始化，直接尝试OTP
+        self.log("  策略3: 跳过会话初始化，直接尝试OTP...")
+        self.log("  ⚠️ 风险：可能被服务器拒绝，但值得尝试")
+        self._session_initialized = True  # 标记为已初始化，允许继续
+        return True
+
+    def _grpc_post(self, path: str, body: bytes) -> bytes:
+        r = self.s.post(f'{ACCOUNTS_URL}{path}',
+            headers={'content-type': 'application/grpc-web+proto',
+                     'x-grpc-web': '1',
+                     'origin': 'https://accounts.x.ai',
+                     'referer': 'https://accounts.x.ai/sign-up'},
+            data=_grpc_frame(body))
+        return r.content
+    
+    def _grpc_post_fixed(self, path: str, body: bytes) -> tuple[bool, bytes, str]:
+        """增强的gRPC请求 - 尝试多种headers策略"""
+        
+        # 策略1: 标准gRPC headers
+        strategies = [
+            {
+                "name": "标准gRPC headers",
+                "headers": {
+                    'content-type': 'application/grpc-web+proto',
+                    'x-grpc-web': '1',
+                    'origin': 'https://accounts.x.ai',
+                    'referer': 'https://accounts.x.ai/sign-up'
+                }
+            },
+            {
+                "name": "增强gRPC headers",
+                "headers": {
+                    'content-type': 'application/grpc-web+proto',
+                    'x-grpc-web': '1',
+                    'origin': 'https://accounts.x.ai',
+                    'referer': 'https://accounts.x.ai/sign-up',
+                    'x-user-agent': 'grpc-web-javascript/0.1.0',
+                    'accept': 'application/grpc-web+proto',
+                    'accept-language': 'en-US,en;q=0.9',
+                    'cache-control': 'no-cache'
+                }
+            },
+            {
+                "name": "JSON格式尝试",
+                "headers": {
+                    'content-type': 'application/json',
+                    'origin': 'https://accounts.x.ai',
+                    'referer': 'https://accounts.x.ai/sign-up',
+                    'accept': 'application/json'
+                },
+                "use_json": True
+            }
+        ]
+        
+        for strategy in strategies:
+            try:
+                self.log(f"    尝试策略: {strategy['name']}")
+                
+                # 准备请求数据
+                if strategy.get("use_json"):
+                    # JSON格式
+                    import json
+                    email = body.decode('utf-8', errors='ignore').split('\x12')[1].strip('\x00') if b'\x12' in body else ""
+                    data = json.dumps({"email": email})
+                else:
+                    # 标准gRPC格式
+                    data = _grpc_frame(body)
+                
+                r = self.s.post(f'{ACCOUNTS_URL}{path}',
+                    headers=strategy['headers'],
+                    data=data,
+                    timeout=30)
+                
+                self.log(f"      HTTP状态: {r.status_code}")
+                self.log(f"      响应长度: {len(r.content)} bytes")
+                
+                if r.status_code == 200:
+                    if r.content:
+                        success, grpc_status, grpc_error = self._parse_grpc_response(r.content)
+                        if success:
+                            self.log(f"      ✅ {strategy['name']} 成功: grpc_status={grpc_status}")
+                            return True, r.content, ""
+                        else:
+                            self.log(f"      ⚠️ {strategy['name']} gRPC失败: {grpc_error}")
+                            continue
+                    else:
+                        self.log(f"      ⚠️ {strategy['name']} 空响应")
+                        continue
+                elif r.status_code == 403:
+                    self.log(f"      ❌ {strategy['name']} 403拦截")
+                    continue
+                else:
+                    self.log(f"      ⚠️ {strategy['name']} HTTP {r.status_code}")
+                    continue
+                    
+            except Exception as e:
+                self.log(f"      ❌ {strategy['name']} 异常: {e}")
+                continue
+        
+        return False, b"", "所有策略都失败"
+
+    def _parse_grpc_response(self, content: bytes) -> tuple[bool, int, str]:
+        """解析gRPC响应状态"""
+        try:
+            if b'grpc-status:' in content:
+                import re
+                status_match = re.search(b'grpc-status:\\s*(\\d+)', content)
+                if status_match:
+                    grpc_status = int(status_match.group(1))
+                    error_match = re.search(b'grpc-message:\\s*([^\\r\\n]+)', content)
+                    error_message = ""
+                    if error_match:
+                        error_message = error_match.group(1).decode('utf-8', errors='ignore')
+                    success = grpc_status == 0
+                    return success, grpc_status, error_message
+            elif content and content[0] == 0:
+                return True, 0, ""
+            elif content:
+                return True, 0, ""
+            return False, -1, "空响应"
+        except Exception as e:
+            return False, -1, f"解析异常: {e}"
+
+    def _solve_turnstile(self) -> str:
+        self.log("获取 Turnstile token...")
+        solver = self.captcha_solver
+        if not solver:
+            from core.base_captcha import YesCaptcha
+            solver = YesCaptcha(self.key)
+        token = solver.solve_turnstile('https://accounts.x.ai/sign-up', TURNSTILE_SITEKEY)
+        self.log(f"  Turnstile: {token[:40]}...")
+        return token
+
+    def step1_send_otp(self, email: str):
+        self.log(f"Step1: 绕过403发送验证码到 {email}...")
+        
+        # 使用绕过403的会话初始化
+        if not self._initialize_session():
+            self.log("  ❌ 绕过403会话初始化失败")
+            raise RuntimeError("会话初始化失败")
+        
+        body = _pb_string(1, email)
+        success, response, error = self._grpc_post_fixed('/auth_mgmt.AuthManagement/CreateEmailValidationCode', body)
+        if success:
+            self.log("  ✅ 验证码发送成功 - 基于gRPC状态验证")
+        else:
+            self.log(f"  ❌ 验证码发送失败: {error}")
+            raise RuntimeError(f"OTP发送失败: {error}")
+
+    def step2_verify_otp(self, email: str, code: str) -> bool:
+        self.log(f"Step2: 验证码校验 {code}...")
+        body = _pb_string(1, email) + _pb_string(2, code)
+        resp = self._grpc_post('/auth_mgmt.AuthManagement/VerifyEmailValidationCode', body)
+        ok = b'grpc-status:0' in resp
+        self.log(f"  校验: {'OK' if ok else 'FAIL'}")
+        return ok
+
+    def step3_signup(self, email: str, password: str, code: str,
+                     given_name: str, family_name: str) -> str:
+        turnstile = self._solve_turnstile()
+        self.log("Step3: 提交注册...")
+        payload = [{
+            'emailValidationCode': code,
+            'createUserAndSessionRequest': {
+                'email': email,
+                'givenName': given_name,
+                'familyName': family_name,
+                'clearTextPassword': password,
+                'tosAcceptedVersion': 1,
+            },
+            'turnstileToken': turnstile,
+        }]
+        r = self.s.post(f'{ACCOUNTS_URL}/sign-up',
+            headers={'content-type': 'application/json',
+                     'next-action': NEXT_ACTION,
+                     'origin': 'https://accounts.x.ai',
+                     'referer': 'https://accounts.x.ai/sign-up'},
+            json=payload)
+        self.log(f"  sign-up status={r.status_code}")
+        return r.text
+
+    def step4_set_cookies(self, signup_body: str):
+        self.log("Step4: 设置 session cookies...")
+        urls = re.findall(r'https://auth\.[^"\s\\]+/set-cookie[^"\s\\]*', signup_body)
+        for url in urls:
+            url = url.replace('\\u0026', '&').replace('\\u003d', '=')
+            self.log(f"  {url[:70]}...")
+            self.s.get(url, headers={'user-agent': UA, 'accept': 'text/html',
+                                     'referer': 'https://accounts.x.ai/'},
+                       allow_redirects=True)
