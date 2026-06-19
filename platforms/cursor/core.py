@@ -75,24 +75,27 @@ class CursorRegister:
         bd = _boundary()
         referer = f"{AUTH}/sign-up?state={state_encoded}"
         body = _multipart({"1_state": state_encoded, "email": email}, bd)
-        self.s.post(f"{AUTH}/sign-up",
+        r = self.s.post(f"{AUTH}/sign-up",
                     headers=self._base_headers(ACTION_SUBMIT_EMAIL, referer, boundary=bd),
                     data=body, allow_redirects=False)
+        self.log(f"  step2 响应: {r.status_code} | body前100字: {r.text[:100]}")
 
     def step3_submit_password(self, password, email, state_encoded, captcha_solver=None):
         captcha_token = ""
         if captcha_solver:
             self.log("获取 Turnstile token...")
             captcha_token = captcha_solver.solve_turnstile(AUTH, TURNSTILE_SITEKEY)
+            self.log(f"  Turnstile token: {captcha_token[:30]}..." if captcha_token else "  Turnstile token: 空")
         bd = _boundary()
         referer = f"{AUTH}/sign-up?state={state_encoded}"
         body = _multipart({
             "1_state": state_encoded, "email": email,
             "password": password, "captchaToken": captcha_token,
         }, bd)
-        self.s.post(f"{AUTH}/sign-up",
+        r = self.s.post(f"{AUTH}/sign-up",
                     headers=self._base_headers(ACTION_SUBMIT_PASSWORD, referer, boundary=bd),
                     data=body, allow_redirects=False)
+        self.log(f"  step3 响应: {r.status_code} | body前100字: {r.text[:100]}")
 
     def step4_submit_otp(self, otp, email, state_encoded):
         bd = _boundary()

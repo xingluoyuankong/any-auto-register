@@ -1074,6 +1074,13 @@ class TraeBrowserRegister:
                     except Exception:
                         pass
 
+                # 5.5 处理可能出现的 Turnstile
+                try:
+                    from run_headed.turnstile_handler import wait_and_click_turnstile
+                    wait_and_click_turnstile(page, timeout=15, log_fn=self.log)
+                except Exception:
+                    pass
+
                 # 6. 点击 "Sign Up"
                 self.log("提交注册...")
                 signup_clicked = False

@@ -33,34 +33,73 @@ class TavilyRegister:
             "code_challenge_method": "S256",
         }
         r = self.ex.get(f"{AUTH0_BASE}/authorize", params=params)
-        m = re.search(r'[?&]state=([^&]+)', r.headers.get("location", "") or str(r.text[:500]))
-        return urllib.parse.unquote(m.group(1)) if m else state_val
+        loc = r.headers.get("location", "")
+        content = r.text
+        self.log(f"  [step1] HTTP {r.status_code} | len={len(content)}")
+        
+        # 1) 从 redirect location
+        if loc and 'state=' in loc:
+            m = re.search(r'[?&]state=([^&"\']+)', loc)
+            if m:
+                state = urllib.parse.unquote(m.group(1))
+                self.log(f"  [step1] state从redirect: {state[:30]}...")
+                return state
+        
+        # 2) Auth0 ULP JSON config: window.__config = {..., "state": "xxx", ...}
+        m = re.search(r'"state"\s*:\s*"([^"]+)"', content)
+        if m:
+            state = urllib.parse.unquote(m.group(1))
+            self.log(f"  [step1] state从JSON config: {state[:30]}...")
+            return state
+        
+        # 3) 任何 HTML 中的 state 参数
+        m = re.search(r'[?&]state=([a-zA-Z0-9_\-%]+)', content)
+        if m:
+            state = urllib.parse.unquote(m.group(1))
+            self.log(f"  [step1] state从HTML参数: {state[:30]}...")
+            return state
+        
+        self.log(f"  [step1] ⚠️ 无法提取state! 搜索内容前800字: {content[:800]}")
+        return state_val
 
     def step2_solve_captcha(self) -> str:
         self.log("获取 Turnstile token...")
         token = self.captcha.solve_turnstile(AUTH0_BASE, TURNSTILE_SITEKEY)
-        self.log("Turnstile OK")
+        self.log(f"Turnstile token获取: {'成功' if token else '失败'} | 前30字: {(token or '')[:30]}")
         return token
 
     def step3_submit_email(self, email: str, state: str, captcha_token: str) -> str:
         self.log(f"提交邮箱: {email}")
+        self.log(f"  captcha_token前30字: {captcha_token[:30] if captcha_token else '空'}")
         r = self.ex.post(
             f"{AUTH0_BASE}/u/signup/identifier",
             params={"state": state},
+            headers={
+                "content-type": "application/x-www-form-urlencoded",
+                "auth0-client": "eyJuYW1lIjoiYXV0aDAuanMiLCJ2ZXJzaW9uIjoiOS4yMy4wIn0=",
+                "origin": AUTH0_BASE,
+                "referer": f"{AUTH0_BASE}/u/login?state={state}",
+            },
             data={"state": state, "email": email, "captcha": captcha_token},
         )
         loc = r.headers.get("location", "")
+        body_short = r.text[:500]
+        self.log(f"  [step3] HTTP {r.status_code} | location: {(loc or '无')[:200]}")
+        self.log(f"  [step3] body前300字: {body_short[:300]}")
+        if r.status_code >= 400:
+            self.log(f"  [step3] ⚠️ 完整响应: {r.text[:800]}")
         m = re.search(r'[?&]state=([^&]+)', loc)
         return urllib.parse.unquote(m.group(1)) if m else state
 
     def step4_submit_otp(self, otp: str, challenge_state: str) -> str:
-        self.log("提交验证码...")
+        self.log(f"提交验证码: {otp}")
         r = self.ex.post(
             f"{AUTH0_BASE}/u/email-identifier/challenge",
             params={"state": challenge_state},
             data={"state": challenge_state, "code": otp},
         )
         loc = r.headers.get("location", "")
+        self.log(f"  [step4] HTTP {r.status_code} | location: {(loc or '无')[:200]} | body前200字: {r.text[:200]}")
         m = re.search(r'[?&]state=([^&]+)', loc)
         return urllib.parse.unquote(m.group(1)) if m else challenge_state
 

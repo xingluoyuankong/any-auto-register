@@ -367,7 +367,8 @@ class RegistrationEngine:
             self._log(f"signin/openai 状态: {signin_resp.status_code}")
 
             if signin_resp.status_code != 200:
-                self._log(f"signin/openai 失败: {signin_resp.text[:200]}", "error")
+                self._log(f"signin/openai 失败! 完整响应: {signin_resp.text[:500]}", "error")
+                self._log(f"signin/openai 响应头: {dict(signin_resp.headers)}", "error")
                 return False
 
             signin_data = signin_resp.json()
@@ -1263,15 +1264,17 @@ class RegistrationEngine:
             self._log("开始注册流程")
             self._log("=" * 60)
 
-            # 1. 检查 IP 地理位置
-            self._log("1. 检查 IP 地理位置...")
-            ip_ok, location = self._check_ip_location()
-            if not ip_ok:
-                result.error_message = f"IP 地理位置不支持: {location}"
-                self._log(f"IP 检查失败: {location}", "error")
-                return result
-
-            self._log(f"IP 位置: {location}")
+            # 1. 检查 IP 地理位置 (有代理时跳过)
+            if self.proxy_url:
+                self._log("1. 使用代理模式，跳过 IP 地理位置检查")
+            else:
+                self._log("1. 检查 IP 地理位置...")
+                ip_ok, location = self._check_ip_location()
+                if not ip_ok:
+                    result.error_message = f"IP 地理位置不支持: {location}"
+                    self._log(f"IP 检查失败: {location}", "error")
+                    return result
+                self._log(f"IP 位置: {location}")
 
             # 2. 创建邮箱
             self._log("2. 创建邮箱...")

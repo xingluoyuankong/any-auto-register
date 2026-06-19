@@ -3881,6 +3881,8 @@ class ChatGPTBrowserRegister:
         keep_open = False
         try:
             page = browser.new_page()
+            from run_headed.turnstile_handler import inject_turnstile_patch
+            inject_turnstile_patch(page)
             self.log("启动浏览器上下文注册状态机")
             final_state = _browser_registration_flow(
                 page,

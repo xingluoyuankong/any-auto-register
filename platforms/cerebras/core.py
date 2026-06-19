@@ -55,7 +55,7 @@ class CerebrasRegister:
             headers={
                 "content-type": "application/json",
                 "authorization": f"Basic {STYTCH_PUBLIC_TOKEN}",
-                # 移除x-sdk-client header以解决SDK配置问题
+                # Cerebras使用Stutch移动端SDK，web请求被拒。需更新STYTCH_PUBLIC_TOKEN或使用浏览器模式
             },
             data=json.dumps({
                 "email": email,
@@ -63,14 +63,15 @@ class CerebrasRegister:
                 "signup_expiration_minutes": 30,
             }),
         )
+        self.log(f"  Stytch 响应: HTTP {r.status_code} | body前200字: {r.text[:200]}")
         try:
             data = r.json()
         except Exception:
-            raise RuntimeError(f"Stytch OTP 发送失败: HTTP {r.status_code}")
+            raise RuntimeError(f"Stytch OTP 发送失败: HTTP {r.status_code}, body={r.text[:200]}")
 
         if r.status_code != 200:
             error = data.get("error_message", "") or data.get("error_type", "")
-            raise RuntimeError(f"Stytch OTP 发送失败: {error}")
+            raise RuntimeError(f"Stytch OTP 发送失败: {error} (HTTP {r.status_code})")
 
         method_id = data.get("email_id", "")
         self.log(f"验证码已发送 (method_id={method_id[:20]}...)")

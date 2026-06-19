@@ -390,9 +390,11 @@ def _wait_for_email_verification(page, timeout: int = 20) -> bool:
     return False
 
 
-def _advance_to_email_verification(page, btn_selectors: list[str], log_fn=print, timeout: int = 40) -> None:
+def _advance_to_email_verification(page, btn_selectors: list[str], log_fn=print, timeout: int = 60) -> None:
     deadline = time.time() + timeout
     last_click_at = 0.0
+    turnstile_handled = False
+    body_text_logged = False
     while time.time() < deadline:
         if _is_email_verification_ready(page):
             return
@@ -401,21 +403,39 @@ def _advance_to_email_verification(page, btn_selectors: list[str], log_fn=print,
             _wait_cf_full_block_clear(page, timeout=max(5, int(deadline - time.time())), log_fn=log_fn)
             continue
 
-        _handle_turnstile(page, log_fn, wait_secs=2)
-        if _is_email_verification_ready(page):
-            return
+        # 增强 Turnstile 检测: 增加等待时间并重试
+        if not turnstile_handled:
+            has_turnstile = _handle_turnstile(page, log_fn, wait_secs=12)
+            if has_turnstile:
+                turnstile_handled = True
+                log_fn("Turnstile 已处理，等待页面跳转...")
+                time.sleep(3)
+            if _is_email_verification_ready(page):
+                return
 
+        # 检查页面错误信息
         try:
-            body_text = (page.locator("body").inner_text() or "").strip().lower()
-            if "the requested resource was not found" in body_text or body_text == "not found":
+            body_text = (page.locator("body").inner_text() or "").strip()
+            body_lower = body_text.lower()
+            if not body_text_logged:
+                log_fn(f"当前页面内容(前300字): {body_text[:300]}")
+                body_text_logged = True
+            if "the requested resource was not found" in body_lower or body_lower == "not found":
                 raise RuntimeError(f"中间页返回 Not Found: {page.url}")
+            # 检测表单错误和访问阻止
+            error_keywords = ["email already", "already exists", "invalid email", 
+                            "password must", "try again", "something went wrong",
+                            "access blocked", "contact support", "not allowed"]
+            for kw in error_keywords:
+                if kw in body_lower:
+                    raise RuntimeError(f"表单提交错误: 页面显示 '{kw}'. 页面: {page.url}")
         except RuntimeError:
             raise
         except Exception:
             pass
 
         now = time.time()
-        if now - last_click_at >= 1.5:
+        if now - last_click_at >= 2.5:
             btn_el, used_sel = _find_visible_element(page, btn_selectors, require_enabled=True)
             if btn_el:
                 try:
@@ -426,13 +446,20 @@ def _advance_to_email_verification(page, btn_selectors: list[str], log_fn=print,
                     btn_el.click(timeout=3000)
                     log_fn(f"检测到中间页，继续点击按钮: {used_sel}")
                     last_click_at = now
-                    time.sleep(2)
+                    time.sleep(3)
                     continue
                 except Exception:
                     pass
 
         time.sleep(0.5)
 
+    # 超时前保存页面状态
+    try:
+        body_text = (page.locator("body").inner_text() or "").strip()
+        log_fn(f"[超时] 最终页面URL: {page.url}")
+        log_fn(f"[超时] 最终页面内容(前500字): {body_text[:500]}")
+    except Exception:
+        pass
     raise RuntimeError(f"未进入验证码页面: {page.url}")
 
 

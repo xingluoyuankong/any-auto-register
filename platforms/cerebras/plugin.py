@@ -1,7 +1,7 @@
 """Cerebras Cloud 平台插件"""
 from core.base_platform import BasePlatform, Account, AccountStatus, RegisterConfig
 from core.base_mailbox import BaseMailbox
-from core.registration import OtpSpec, ProtocolMailboxAdapter, RegistrationResult
+from core.registration import BrowserRegistrationAdapter, OtpSpec, ProtocolMailboxAdapter, RegistrationResult
 from core.registry import register
 
 
@@ -10,7 +10,7 @@ class CerebrasPlatform(BasePlatform):
     name = "cerebras"
     display_name = "Cerebras"
     version = "1.0.0"
-    supported_executors = ["protocol"]
+    supported_executors = ["protocol", "headless", "headed"]
     supported_identity_modes = ["mailbox"]
 
     def __init__(self, config: RegisterConfig = None, mailbox: BaseMailbox = None):
@@ -32,6 +32,29 @@ class CerebrasPlatform(BasePlatform):
                 "session_token": result.get("session_token", ""),
                 "session_jwt": result.get("session_jwt", ""),
             },
+        )
+
+    def build_browser_registration_adapter(self):
+        def _worker_builder(ctx, artifacts):
+            from platforms.cerebras.browser_register import CerebrasBrowserRegister
+            return CerebrasBrowserRegister(
+                headless=(ctx.executor_type == "headless"),
+                proxy=ctx.proxy,
+                otp_callback=artifacts.otp_callback,
+                log_fn=ctx.log,
+            )
+
+        def _register_runner(worker, ctx, artifacts):
+            return worker.run(
+                email=ctx.identity.email or "",
+                password=ctx.password or "",
+            )
+
+        return BrowserRegistrationAdapter(
+            result_mapper=lambda ctx, result: self._map_result(result),
+            browser_worker_builder=_worker_builder,
+            browser_register_runner=_register_runner,
+            otp_spec=OtpSpec(wait_message="等待验证码...", timeout=120),
         )
 
     def build_protocol_mailbox_adapter(self):

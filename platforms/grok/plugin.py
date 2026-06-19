@@ -81,9 +81,9 @@ class GrokPlatform(BasePlatform):
                     log_fn=ctx.log,
                 )
             else:
-                ctx.log("[*] 使用浏览器注册 V1 (Camoufox)")
-                from platforms.grok.browser_register import GrokBrowserRegister
-                return GrokBrowserRegister(
+                ctx.log("[*] 使用浏览器注册 V1 (Camoufox Fixed版)")
+                from platforms.grok.browser_register_fixed import GrokBrowserRegisterFixed
+                return GrokBrowserRegisterFixed(
                     headless=(ctx.executor_type == "headless"),
                     proxy=ctx.proxy,
                     otp_callback=artifacts.otp_callback,
@@ -99,7 +99,7 @@ class GrokPlatform(BasePlatform):
             except Exception as e:
                 # 检查是否是域名被拒绝错误
                 error_msg = str(e).lower()
-                from platforms.grok.browser_register import DomainRejectedError
+                from platforms.grok.browser_register_fixed import DomainRejectedError
                 if isinstance(e, DomainRejectedError) or "domain" in error_msg and "rejected" in error_msg:
                     from core.registration import IdentityResolutionError
                     raise IdentityResolutionError(f"Grok 邮箱域名被拒绝，请更换邮箱重试: {e}") from e

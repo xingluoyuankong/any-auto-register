@@ -77,6 +77,11 @@ if sys.stderr is not None and getattr(sys.stderr, "encoding", "").lower() not in
     except Exception:
         pass
 
+# ── Camoufox addon 验证补丁 ──
+# Camoufox 需要 ublock_origin addon，但 GFW 阻断下载。跳过验证。
+import camoufox.utils as _cu
+_cu.confirm_paths = lambda paths: None
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse

@@ -10,6 +10,10 @@ for _stream in (getattr(sys, 'stdout', None), getattr(sys, 'stderr', None)):
     except Exception:
         pass
 
+# ── Camoufox addon 验证补丁 ──
+import camoufox.utils as _cu
+_cu.confirm_paths = lambda paths: None
+
 # 兼容直接以脚本方式运行（python services/turnstile_solver/start.py）
 # 需要同时把项目根目录和当前目录加入 sys.path：
 # - 项目根目录：保证 `from services.turnstile_solver...` 可用

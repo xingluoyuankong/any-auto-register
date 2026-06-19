@@ -432,6 +432,8 @@ class KiroBrowserRegister:
 
         with Camoufox(**launch_opts) as browser:
             page = browser.new_page()
+            from run_headed.turnstile_handler import inject_turnstile_patch
+            inject_turnstile_patch(page)
 
             # 1. 打开 Kiro 登录页
             self.log("打开 Kiro 登录页")
